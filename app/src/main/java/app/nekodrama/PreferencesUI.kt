@@ -65,6 +65,7 @@ fun Settings(prefs: Preferences, tv: Boolean, store: Store) {
         Option("TV layout", tv) { store.toggle(tvMode, it) }
         Action("Clear progress", true) { prompt = true }
     }
+    Diagnostics(store)
     Text("NekoDrama  ·  0.2.0", color = quiet)
     if (prompt) AlertDialog(onDismissRequest = { prompt = false }, containerColor = panel,
         title = { Text("Clear viewing progress?") },
