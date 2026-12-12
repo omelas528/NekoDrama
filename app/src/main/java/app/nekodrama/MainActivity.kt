@@ -1,0 +1,257 @@
+package app.nekodrama
+
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+class MainActivity : ComponentActivity() {
+    private val store by viewModels<Store>()
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        enableEdgeToEdge()
+        val television = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK ==
+            Configuration.UI_MODE_TYPE_TELEVISION || packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+        setContent {
+            MaterialTheme(colorScheme = palette) {
+                Surface(Modifier.fillMaxSize(), color = base, contentColor = ink) {
+                    App(store, television)
+                }
+            }
+        }
+    }
+}
+
+private val tabs = listOf("Home","Discover","Search","Library","Extensions","Settings")
+private val icons = listOf(Icons.Default.Home, Icons.Default.Star, Icons.Default.Search,
+    Icons.Default.Favorite, Icons.Default.Add, Icons.Default.Settings)
+
+@Composable
+private fun App(store: Store, television: Boolean) {
+    val prefs by store.options.collectAsStateWithLifecycle(initialValue = emptyPreferences())
+    val rows by store.rows.collectAsStateWithLifecycle(initialValue = emptyList())
+    val tv = prefs[tvMode] ?: television
+    val samples = prefs[showSamples] ?: true
+    val resume = prefs[autoResume] ?: true
+    val subs = prefs[captions] ?: true
+    val providers = if (samples) listOf(Direct, Samples) else listOf(Direct)
+    val catalog = providers.flatMap { it.titles(rows) }
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var genre by rememberSaveable { mutableStateOf<String?>(null) }
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var playing by remember { mutableStateOf<Title?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    val detail = catalog.find { it.url == selected }
+    val open: (Title) -> Unit = { selected = it.url }
+    fun navigate(index: Int) {
+        selected = null
+        adding = false
+        confirm = false
+        page = index
+    }
+    BackHandler(playing != null || adding || selected != null || page != 0) {
+        when {
+            playing != null -> playing = null
+            adding -> adding = false
+            selected != null -> navigate(page)
+            else -> navigate(0)
+        }
+    }
+    playing?.let {
+        Playback(it, resume, subs, store::save) { playing = null }
+        return
+    }
+    CompositionLocalProvider(LocalTV provides tv) {
+        val content: @Composable () -> Unit = {
+            key(page, selected, adding) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(horizontal = if (tv) 30.dp else 18.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (!tv || detail != null || adding) {
+                        Text(if (detail != null || adding) "NekoDrama" else if (page == 0) "NekoDrama" else tabs[page],
+                            fontSize = 27.sp, color = pink, fontWeight = FontWeight.Bold)
+                    } else if (page != 0) Heading(tabs[page])
+                    when {
+                        adding -> AddForm(genre, catalog, { adding = false }) {
+                            store.save(it)
+                            navigate(3)
+                        }
+                        detail != null -> {
+                            Action("‹  Back") { navigate(page) }
+                            FrameArt(detail.name.hashCode(), Modifier.fillMaxWidth().height(if (tv) 120.dp else 185.dp))
+                            Heading(detail.name)
+                            Text(if (detail.category == SAMPLE) "Sample video  •  " +
+                                if (detail.name == "Angel One") "Shaka Player" else "Blender Foundation trailer"
+                                else detail.category, color = quiet)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Action(if (resume && detail.position > 0) "▶  Resume" else "▶  Play", true) { playing = detail }
+                                Action(if (detail.saved) "Unsave" else "Save") { store.save(detail.copy(saved = !detail.saved)) }
+                            }
+                            if (detail.position > 0) Action("Start over") { playing = detail.copy(position = 0) }
+                            if (detail.category != SAMPLE) Action(if (confirm) "Confirm removal" else "Remove stream") {
+                                if (confirm) { store.remove(detail); navigate(page) } else confirm = true
+                            }
+                        }
+                        page == 0 -> {
+                            Text("Asian dramas, without the drama.", color = quiet)
+                            val history = catalog.filter { it.position > 0 }.sortedByDescending { it.updated }
+                            val featured = history.firstOrNull() ?: catalog.firstOrNull()
+                            if (featured != null) Tile(featured, true) { open(featured) }
+                            Categories(genre) { genre = it; navigate(1) }
+                            if (history.isNotEmpty()) Shelf("Continue watching", history, open)
+                            if (rows.any { it.category != SAMPLE }) Shelf("Your streams", Direct.titles(rows), open)
+                            if (samples) Shelf("Sample videos", Samples.titles(rows), open)
+                            Action("＋  Add a stream", true) { adding = true }
+                        }
+                        page == 1 -> {
+                            Categories(genre) { genre = it }
+                            val matches = catalog.filterBy("", genre)
+                            if (matches.isEmpty()) Text("No titles here yet. Add an authorized stream to this category.")
+                            for (category in genres + SAMPLE) {
+                                val items = matches.filter { it.category == category }
+                                if (items.isNotEmpty()) Shelf(category, items, open)
+                            }
+                            Action("＋  Add a stream", true) { adding = true }
+                        }
+                        page == 2 -> {
+                            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(),
+                                label = { Text("Search titles") }, singleLine = true)
+                            val matches = catalog.filterBy(query, null)
+                            if (matches.isEmpty()) Text("No matching titles.")
+                            else Shelf("Results  ·  ${matches.size}", matches, open)
+                        }
+                        page == 3 -> {
+                            val saved = catalog.filter { it.saved }
+                            if (saved.isEmpty()) Text("Save a title to find it here.")
+                            else Shelf("Saved", saved, open)
+                            val recent = catalog.filter { it.position > 0 }.sortedByDescending { it.updated }
+                            if (recent.isNotEmpty()) Shelf("In progress", recent, open)
+                            Action("＋  Add a stream", true) { adding = true }
+                        }
+                        page == 4 -> {
+                            Heading(Direct.label)
+                            Text("Add your own authorized MP4, MKV or HLS link. Links stay on this device.", color = quiet)
+                            Action("＋  Add a stream", true) { adding = true }
+                            Heading(Samples.label)
+                            Text("Two Blender trailers and an adaptive Shaka Player demo.", color = quiet)
+                            Action(if (samples) "Disable samples" else "Enable samples") { store.toggle(showSamples, !samples) }
+                            Text("Only providers bundled with the app can run.", color = quiet)
+                        }
+                        else -> {
+                            Heading("Playback")
+                            Action("Resume playback  ·  " + onOff(resume)) { store.toggle(autoResume, !resume) }
+                            Action("Subtitles  ·  " + onOff(subs)) { store.toggle(captions, !subs) }
+                            Heading("Display & data")
+                            Action("TV layout  ·  " + onOff(tv)) { store.toggle(tvMode, !tv) }
+                            Action(if (confirm) "Confirm clearing progress" else "Clear progress") {
+                                if (confirm) store.clear()
+                                confirm = !confirm
+                            }
+                            Text("NekoDrama  ·  0.1.0", color = quiet)
+                        }
+                    }
+                }
+            }
+        }
+        if (tv) TVLayout(page, ::navigate, content) else PhoneLayout(page, ::navigate, content)
+    }
+}
+
+private fun onOff(value: Boolean) = if (value) "On" else "Off"
+
+@Composable
+private fun TVLayout(page: Int, navigate: (Int) -> Unit, content: @Composable () -> Unit) {
+    val initial = remember { FocusRequester() }
+    Row(Modifier.safeDrawingPadding().padding(22.dp)) {
+        Column(Modifier.width(170.dp).verticalScroll(rememberScrollState()).padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("NekoDrama", fontSize = 23.sp, color = pink, fontWeight = FontWeight.Bold)
+            tabs.forEachIndexed { index, name ->
+                Action(name, page == index, Modifier.fillMaxWidth()
+                    .then(if (index == 0) Modifier.focusRequester(initial) else Modifier)) { navigate(index) }
+            }
+        }
+        Box(Modifier.weight(1f)) { content() }
+    }
+    LaunchedEffect(Unit) { initial.requestFocus() }
+}
+
+@Composable
+private fun PhoneLayout(page: Int, navigate: (Int) -> Unit, content: @Composable () -> Unit) {
+    Column(Modifier.safeDrawingPadding()) {
+        Box(Modifier.weight(1f)) { content() }
+        NavigationBar(containerColor = Color(0xff181825), windowInsets = WindowInsets(0)) {
+            tabs.forEachIndexed { index, name ->
+                NavigationBarItem(page == index, { navigate(index) }, { Icon(icons[index], name) },
+                    label = { Text(name, fontSize = 11.sp, maxLines = 1) }, alwaysShowLabel = false)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Categories(current: String?, choose: (String?) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        (listOf(null) + genres).forEach { value ->
+            Action(value ?: "All", value == current) { choose(value) }
+        }
+    }
+}
+
+@Composable
+private fun Shelf(label: String, items: List<Title>, open: (Title) -> Unit) {
+    Heading(label)
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(items, key = { it.url }) { title -> Tile(title) { open(title) } }
+    }
+}
+
+@Composable
+private fun AddForm(initial: String?, catalog: List<Title>, cancel: () -> Unit, submit: (Title) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    var sub by remember { mutableStateOf("") }
+    var genre by remember { mutableStateOf(initial ?: genres.first()) }
+    var error by remember { mutableStateOf("") }
+    Heading("Add a stream")
+    OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Title") }, singleLine = true)
+    OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("HTTPS video · MP4, MKV, M3U8") }, singleLine = true)
+    OutlinedTextField(sub, { sub = it }, Modifier.fillMaxWidth(), label = { Text("Optional HTTPS captions · VTT, SRT") }, singleLine = true)
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        genres.forEach { Action(it, it == genre) { genre = it } }
+    }
+    if (error.isNotEmpty()) Text(error, color = pink)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Action("Add", true) {
+            val item = runCatching { Direct.create(name, url, genre, sub) }.getOrNull()
+            when {
+                item == null -> error = "Enter a title and direct HTTPS links with the listed file extensions."
+                (catalog + Samples.titles(emptyList())).any { it.url == item.url } -> error = "Already in your catalog."
+                else -> submit(item)
+            }
+        }
+        Action("Cancel", click = cancel)
+    }
+}

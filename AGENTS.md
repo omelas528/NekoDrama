@@ -23,4 +23,4 @@ Preserve the name and tagline: "Asian dramas, without the drama."
 
 ## Current repository state
 
-The Android app uses the platform player. Confirm scope before adding a provider or a new dependency stack.
+The Android app uses Media3 ExoPlayer. Confirm scope before adding a provider or a new dependency stack.
