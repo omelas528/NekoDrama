@@ -3,6 +3,9 @@ package app.nekodrama
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Bundle
+import org.json.JSONArray
+import org.json.JSONObject
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -65,6 +68,15 @@ private val icons = listOf(Icons.Default.Home, Icons.Default.Star, Icons.Default
 private fun App(store: Store, television: Boolean) {
     val prefs by store.options.collectAsStateWithLifecycle(initialValue = emptyPreferences())
     val rows by store.rows.collectAsStateWithLifecycle(initialValue = emptyList())
+    val context = LocalContext.current
+    val seeds = remember {
+        context.assets.open("discover.json").bufferedReader().use { JSONArray(it.readText()).objects().map(::Drama) }
+    }
+    val watches by store.watches.collectAsStateWithLifecycle(initialValue = emptyList())
+    val savedShows = remember(watches) { watches.mapNotNull { runCatching { Drama(JSONObject(it.json)) }.getOrNull() } }
+    var drama by remember { mutableStateOf<Drama?>(null) }
+    val chooseShow: (Drama) -> Unit = { drama = it }
+    var region by rememberSaveable { mutableStateOf<String?>(null) }
     val tv = prefs[tvMode] ?: television
     val samples = prefs[showSamples] ?: true
     val resume = prefs[autoResume] ?: true
@@ -85,13 +97,15 @@ private fun App(store: Store, television: Boolean) {
     val open: (Title) -> Unit = { selected = it.url }
     fun navigate(index: Int) {
         selected = null
+        drama = null
         adding = false
         confirm = false
         page = index
     }
-    BackHandler(playing != null || adding || selected != null || page != 0) {
+    BackHandler(drama != null || playing != null || adding || selected != null || page != 0) {
         when {
             playing != null -> playing = null
+            drama != null -> drama = null
             adding -> adding = false
             selected != null -> navigate(page)
             else -> navigate(0)
@@ -105,7 +119,7 @@ private fun App(store: Store, television: Boolean) {
     }
     CompositionLocalProvider(LocalTV provides tv) {
         val content: @Composable () -> Unit = {
-            key(page, selected, adding) {
+            key(page, selected, adding, drama?.id) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(horizontal = if (tv) 30.dp else 18.dp, vertical = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -114,6 +128,8 @@ private fun App(store: Store, television: Boolean) {
                             fontSize = 27.sp, color = pink, fontWeight = FontWeight.Bold)
                     } else if (page != 0) Heading(tabs[page])
                     when {
+                        drama != null -> DramaPage(drama!!, watches.find { it.id == drama?.id }, store,
+                            active, catalog, { drama = null }, { playing = it })
                         adding -> AddForm(genre, catalog, { adding = false }) {
                             store.save(it)
                             navigate(3)
@@ -137,10 +153,13 @@ private fun App(store: Store, television: Boolean) {
                         page == 0 -> {
                             Text("Asian dramas, without the drama.", color = quiet)
                             val history = catalog.filter { it.position > 0 }.sortedByDescending { it.updated }
-                            val featured = history.firstOrNull() ?: catalog.firstOrNull()
-                            if (featured != null) Tile(featured, true) { open(featured) }
-                            Categories(genre) { genre = it; navigate(1) }
+                            Feature(seeds.first()) { chooseShow(seeds.first()) }
+                            Categories(genre) { genre = it; region = null; navigate(1) }
                             if (history.isNotEmpty()) Shelf("Continue watching", history, open)
+                            PosterRow("Across Asia", seeds, chooseShow)
+                            PosterRow("BL", seeds.filter { it.category == "BL" }, chooseShow)
+                            PosterRow("GL", seeds.filter { it.category == "GL" }, chooseShow)
+                            Credit()
                             if (rows.any { it.category != SAMPLE }) Shelf("Your streams", Direct.titles(rows), open)
                             active.forEach { pack -> Shelf(pack.name, pack.titles(rows), open) }
                             if (samples) Shelf("Sample videos", Samples.titles(rows), open)
@@ -148,8 +167,20 @@ private fun App(store: Store, television: Boolean) {
                         }
                         page == 1 -> {
                             Categories(genre) { genre = it }
-                            val matches = catalog.filterBy("", genre)
-                            if (matches.isEmpty()) Text("No titles here yet. Add an authorized stream to this category.")
+                            Row(Modifier.horizontalScroll(rememberScrollState()).padding(5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Action("All regions", region == null) { region = null }
+                                countries.forEach { (code, label) -> Action(label, code == region) { region = code } }
+                            }
+                            val selection = seeds.filter { (region == null || region == it.country) &&
+                                (genre == null || genre == genres.first() || genre == it.category) }
+                            if (selection.isEmpty()) {
+                                FrameArt(0, Modifier.fillMaxWidth().height(100.dp))
+                                Text("No curated matches. Try another filter or search TVmaze.")
+                            }
+                            PosterRow("Curated · ${selection.size}", selection, chooseShow)
+                            Credit()
+                            val matches = if (region == null) catalog.filterBy("", genre) else emptyList()
                             for (category in genres + SAMPLE) {
                                 val items = matches.filter { it.category == category }
                                 if (items.isNotEmpty()) Shelf(category, items, open)
@@ -159,10 +190,11 @@ private fun App(store: Store, television: Boolean) {
                         page == 2 -> {
                             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(),
                                 label = { Text("Search titles") }, singleLine = true)
+                            SearchMaze(query, seeds, chooseShow)
                             val matches = catalog.filterBy(query, null)
-                            if (matches.isEmpty()) Text("No matching titles.")
+                            if (matches.isEmpty()) Text("No local matches.")
                             else {
-                                Heading("Results  ·  ${matches.size}")
+                                Heading("Local results  ·  ${matches.size}")
                                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                                     val columns = (maxWidth / 166.dp).toInt().coerceIn(1, 5)
                                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -179,6 +211,8 @@ private fun App(store: Store, television: Boolean) {
                             }
                         }
                         page == 3 -> {
+                            PosterRow("Watchlist", savedShows, chooseShow)
+                            if (savedShows.isNotEmpty()) Credit()
                             val saved = catalog.filter { it.saved }
                             if (saved.isEmpty()) Text("Save a title to find it here.")
                             else Shelf("Saved", saved, open)

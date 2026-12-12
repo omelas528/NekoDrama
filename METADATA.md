@@ -1,0 +1,28 @@
+# Metadata, curation and matching
+
+NekoDrama uses [TVmaze's public API](https://www.tvmaze.com/api) for
+metadata, including series search, show images, alternative names and
+numbered episodes. It requires no token. The [TMDB FAQ](https://developer.themoviedb.org/docs/faq)
+describes an API key, mandatory branding and terms that depend on how the
+product is used. No TMDB credentials are distributed or required.
+
+The adapted dataset in app/src/main/assets/discover.json is based on TVmaze
+show records. It is shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+Each record links to its source. The selection, country corrections, original
+titles and BL/GL labels are editorial additions. These labels are not TVmaze
+genre tags. This is a curated starting selection, not a comprehensive index.
+Artwork is fetched from the TVmaze CDN, subject to its owners' rights.
+
+Live title searches send the query to TVmaze after a short typing pause.
+Opening a series sends its TVmaze ID to fetch episodes, aliases and backdrops.
+Requests are serialized with a minimum 600 ms interval and a 24-entry process
+cache. Search results can extend beyond the curated regions. Missing fields,
+including unavailable original titles, are omitted. Watchlist snapshots stay
+in local storage.
+
+Metadata never supplies playback URLs. Active signed catalogue entries must
+match the season and episode. A supplied TVmaze ID must match exactly. Without
+one the normalized title, original title or an alias must match along with the
+premiere year. Matching does not imply rights to distribute a stream. Only add
+trusted publishers that have permission for third-party playback. The included
+open-film example does not provide commercial Asian dramas.
