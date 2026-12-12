@@ -1,0 +1,12 @@
+plugins { id 'com.android.application' version '8.7.3' }
+android {
+    namespace 'app.nekodrama'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.nekodrama'
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '0.1'
+    }
+}
