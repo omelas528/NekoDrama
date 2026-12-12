@@ -65,7 +65,7 @@ private fun Fullscreen(activity: Activity, tv: Boolean, landscape: Boolean) {
 }
 
 private fun buildPlayer(activity: Activity, item: Title, metrics: Metrics, resume: Boolean,
-    subtitles: Boolean, tv: Boolean, prefs: Preferences): ExoPlayer {
+    subtitles: Boolean, tv: Boolean, prefs: Preferences, hosts: Set<String>?): ExoPlayer {
     val media = MediaItem.Builder().setUri(secureUrl(item.url))
     if (item.subtitle.isNotEmpty()) {
         val uri = Uri.parse(secureUrl(item.subtitle))
@@ -73,7 +73,7 @@ private fun buildPlayer(activity: Activity, item: Title, metrics: Metrics, resum
         media.setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(uri)
             .setMimeType(mime).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()))
     }
-    val source = OkHttpDataSource.Factory(network).setTransferListener(metrics)
+    val source = OkHttpDataSource.Factory(if (item.category.startsWith(SIGNED)) mediaClient(hosts.orEmpty()) else network).setTransferListener(metrics)
     val renderers = DefaultRenderersFactory(activity).setEnableDecoderFallback(true)
         .setMediaCodecSelector { mime, secure, tunnel ->
             MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel)
@@ -104,12 +104,12 @@ private fun Player.phaseNow() = phase(playerError != null, playbackState == Play
 
 @Composable
 fun Playback(item: Title, resume: Boolean, subtitles: Boolean, tv: Boolean, prefs: Preferences,
-    save: (Title) -> Unit, exit: () -> Unit) {
+    hosts: Set<String>?, save: (Title) -> Unit, exit: () -> Unit) {
     val activity = LocalContext.current as Activity
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     Fullscreen(activity, tv, prefs[autoLandscape] ?: true)
     val metrics = remember { Metrics() }
-    val player = remember { buildPlayer(activity, item, metrics, resume, subtitles, tv, prefs) }
+    val player = remember { buildPlayer(activity, item, metrics, resume, subtitles, tv, prefs, hosts) }
     val seek = interval(prefs[seekSeconds])
     var state by remember { mutableStateOf(Phase.Loading) }
     var visible by remember { mutableStateOf(true) }

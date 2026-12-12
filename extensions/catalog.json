@@ -1,0 +1,16 @@
+{
+  "api": 1,
+  "providers": [{
+    "id": "org.nekodrama.open",
+    "version": 1,
+    "name": "Open cinema",
+    "hosts": ["storage.googleapis.com"],
+    "episodes": [{
+      "title": "Tears of Steel",
+      "year": 2012,
+      "season": 1,
+      "episode": 1,
+      "url": "https://storage.googleapis.com/wvmedia/clear/hevc/tears/tears_uhd.mpd"
+    }]
+  }]
+}

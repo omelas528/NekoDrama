@@ -70,7 +70,10 @@ private fun App(store: Store, television: Boolean) {
     val resume = prefs[autoResume] ?: true
     val subs = prefs[captions] ?: true
     val providers = if (samples) listOf(Direct, Samples) else listOf(Direct)
-    val catalog = providers.flatMap { it.titles(rows) }
+    val installed by store.installed.collectAsStateWithLifecycle(initialValue = emptyList())
+    val verified by store.verified.collectAsStateWithLifecycle()
+    val active = verified.filter { pack -> installed.any { it.id == pack.id && it.enabled } }
+    val catalog = (providers.flatMap { it.titles(rows) } + active.flatMap { it.titles(rows) }).distinctBy { it.url }
     var page by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     var genre by rememberSaveable { mutableStateOf<String?>(null) }
@@ -95,7 +98,9 @@ private fun App(store: Store, television: Boolean) {
         }
     }
     playing?.let {
-        Playback(it, resume, subs, tv, prefs, store::save) { playing = null }
+        val title = it
+        val hosts = active.find { pack -> title.category == SIGNED + pack.id }?.hosts
+        Playback(title, resume, subs, tv, prefs, hosts, store::save) { playing = null }
         return
     }
     CompositionLocalProvider(LocalTV provides tv) {
@@ -119,13 +124,13 @@ private fun App(store: Store, television: Boolean) {
                             Heading(detail.name)
                             Text(if (detail.category == SAMPLE) "Sample video  •  " +
                                 if (detail.name == "Angel One") "Shaka Player" else "Blender Foundation trailer"
-                                else detail.category, color = quiet)
+                                else active.find { detail.category == SIGNED + it.id }?.name ?: detail.category, color = quiet)
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Action(if (resume && detail.position > 0) "▶  Resume" else "▶  Play", true) { playing = detail }
                                 Action(if (detail.saved) "Unsave" else "Save") { store.save(detail.copy(saved = !detail.saved)) }
                             }
                             if (detail.position > 0) Action("Start over") { playing = detail.copy(position = 0) }
-                            if (detail.category != SAMPLE) Action(if (confirm) "Confirm removal" else "Remove stream") {
+                            if (detail.category in genres) Action(if (confirm) "Confirm removal" else "Remove stream") {
                                 if (confirm) { store.remove(detail); navigate(page) } else confirm = true
                             }
                         }
@@ -137,6 +142,7 @@ private fun App(store: Store, television: Boolean) {
                             Categories(genre) { genre = it; navigate(1) }
                             if (history.isNotEmpty()) Shelf("Continue watching", history, open)
                             if (rows.any { it.category != SAMPLE }) Shelf("Your streams", Direct.titles(rows), open)
+                            active.forEach { pack -> Shelf(pack.name, pack.titles(rows), open) }
                             if (samples) Shelf("Sample videos", Samples.titles(rows), open)
                             Action("＋  Add a stream", true) { adding = true }
                         }
@@ -187,7 +193,7 @@ private fun App(store: Store, television: Boolean) {
                             Heading(Samples.label)
                             Text("Two Blender trailers and an adaptive Shaka Player demo.", color = quiet)
                             Action(if (samples) "Disable samples" else "Enable samples") { store.toggle(showSamples, !samples) }
-                            Text("Only providers bundled with the app can run.", color = quiet)
+                            ExtensionManager(store, installed, verified, rows, open)
                         }
                         else -> Settings(prefs, tv, store)
                     }
@@ -241,7 +247,7 @@ private fun Categories(current: String?, choose: (String?) -> Unit) {
 }
 
 @Composable
-private fun Shelf(label: String, items: List<Title>, open: (Title) -> Unit) {
+fun Shelf(label: String, items: List<Title>, open: (Title) -> Unit) {
     Heading(label)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(items, key = { it.url }) { title -> Tile(title) { open(title) } }

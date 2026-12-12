@@ -7,11 +7,23 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 @Dao
 interface Library {
+    @Query("SELECT * FROM Repository") fun repositories(): Flow<List<Repository>>
+    @Query("SELECT * FROM Installed") fun installed(): Flow<List<Installed>>
+    @Query("SELECT * FROM Watch") fun watches(): Flow<List<Watch>>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun approve(repo: Repository)
+    @Delete suspend fun forget(repo: Repository)
+    @Upsert suspend fun install(record: Installed)
+    @Delete suspend fun uninstall(record: Installed)
+    @Upsert suspend fun watch(watch: Watch)
+    @Delete suspend fun unwatch(watch: Watch)
     @Query("SELECT * FROM Title ORDER BY updated DESC")
     fun observe(): Flow<List<Title>>
     @Upsert suspend fun put(item: Title)
@@ -20,7 +32,16 @@ interface Library {
     suspend fun clearProgress()
 }
 
-@Database(entities = [Title::class], version = 1, exportSchema = false)
+val upgradeSql = listOf(
+    "CREATE TABLE Repository (url TEXT NOT NULL PRIMARY KEY, fingerprint TEXT NOT NULL)",
+    "CREATE TABLE Installed (id TEXT NOT NULL PRIMARY KEY, origin TEXT NOT NULL, document TEXT NOT NULL, enabled INTEGER NOT NULL)",
+    "CREATE TABLE Watch (id INTEGER NOT NULL PRIMARY KEY, json TEXT NOT NULL)"
+)
+val upgrade = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) { upgradeSql.forEach { db.execSQL(it) } }
+}
+
+@Database(entities = [Title::class, Repository::class, Installed::class, Watch::class], version = 2, exportSchema = false)
 abstract class DatabaseStore : RoomDatabase() {
     abstract fun library(): Library
 }
@@ -36,11 +57,27 @@ val captionBox = booleanPreferencesKey("subtitle_box")
 val autoLandscape = booleanPreferencesKey("auto_landscape")
 
 class Store(app: Application) : AndroidViewModel(app) {
-    private val db = Room.databaseBuilder(app, DatabaseStore::class.java, "library.db").build()
+    private val db = Room.databaseBuilder(app, DatabaseStore::class.java, "library.db").addMigrations(upgrade).build()
     private val dao = db.library()
     private val settings = app.preferences
     val options = settings.data
     val rows = dao.observe()
+    val repositories = dao.repositories()
+    val installed = dao.installed()
+    val watches = dao.watches()
+    val verified = combine(repositories, installed) { repos, records ->
+        records.mapNotNull { record ->
+            val repo = repos.find { it.url == record.origin } ?: return@mapNotNull null
+            runCatching {
+                verifyIndex(record.document, repo.fingerprint).packs.single { it.id == record.id }
+            }.getOrNull()
+        }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    fun approve(repo: Repository) { viewModelScope.launch { dao.approve(repo) } }
+    fun forget(repo: Repository) { viewModelScope.launch { dao.forget(repo) } }
+    fun install(record: Installed) { viewModelScope.launch { dao.install(record) } }
+    fun uninstall(record: Installed) { viewModelScope.launch { dao.uninstall(record) } }
+    fun watch(item: Watch, add: Boolean) { viewModelScope.launch { if (add) dao.watch(item) else dao.unwatch(item) } }
     fun number(key: Preferences.Key<Int>, value: Int) {
         viewModelScope.launch { settings.edit { it[key] = value } }
     }
