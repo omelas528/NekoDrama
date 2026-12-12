@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0
+
+- Added TMDB-ID metadata resolution for movie/TV titles, original titles,
+  alternative titles, years, countries and exact episode details. The resolver
+  only uses an injected v4 bearer token; it does not place credentials in URLs.
+- Added remake/identity safeguards using TMDB IDs, exact aliases, release year,
+  original language and country overlap.
+- Added credential-free HTTP(S) URL validation and subtitle URL/language checks.
+- Audited the Arc runtime's fetch, logging and timeout behavior. No service
+  provider was enabled because official direct-playback interfaces and
+  permissions could not be verified in this environment.
+- Added offline metadata, multilingual-alias, remake, URL and episode tests.
+- Live TMDB and device playback tests remain deferred.
+
 ## 0.2.0
 
 - Added a bundled provider registry with provider-level timeout handling and

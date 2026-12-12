@@ -127,7 +127,17 @@ function matchesEpisode(query, stream) {
   if (season == null || episode == null) return false;
 
   let position = null;
+  const metadataEpisode = stream && stream.metadata && stream.metadata.episode;
   if (
+    metadataEpisode &&
+    metadataEpisode.seasonNumber != null &&
+    metadataEpisode.episodeNumber != null
+  ) {
+    position = {
+      season: Number(metadataEpisode.seasonNumber),
+      episode: Number(metadataEpisode.episodeNumber),
+    };
+  } else if (
     stream &&
     stream.season != null &&
     stream.episode != null &&
@@ -183,7 +193,12 @@ function normalizeQuality(value) {
 
 function normalizeSubtitles(subtitles) {
   if (!Array.isArray(subtitles)) return subtitles;
-  return subtitles.slice().sort(function (left, right) {
+  return subtitles
+    .filter(function (subtitle) {
+      return subtitle && isValidStreamUrl(subtitle.url) && Boolean(String(subtitle.language || '').trim());
+    })
+    .slice()
+    .sort(function (left, right) {
     return Number(isEnglishSubtitle(right)) - Number(isEnglishSubtitle(left));
   });
 }
@@ -211,10 +226,27 @@ function canonicalizeStreamUrl(value) {
   return protocol + authority + match[3];
 }
 
+function isValidStreamUrl(value) {
+  if (typeof value !== 'string') return false;
+  const url = value.trim();
+  if (/[\u0000-\u0020\\]/.test(url)) return false;
+  const match = url.match(/^https?:\/\/([^/?#]+)(?:[/?#]|$)/i);
+  if (!match || match[1].indexOf('@') !== -1) return false;
+
+  const authority = match[1];
+  const hostAndPort = authority.match(/^(?:\[([0-9a-f:.]+)\]|([a-z0-9.-]+))(?::(\d{1,5}))?$/i);
+  if (!hostAndPort) return false;
+  if (!hostAndPort[1] && (!hostAndPort[2] || hostAndPort[2].startsWith('.') || hostAndPort[2].endsWith('.'))) {
+    return false;
+  }
+  const port = hostAndPort[3];
+  return port == null || (Number(port) > 0 && Number(port) <= 65535);
+}
+
 function normalizeStream(stream) {
   if (!stream || typeof stream !== 'object' || typeof stream.url !== 'string') return null;
   const url = stream.url.trim();
-  if (!url) return null;
+  if (!isValidStreamUrl(url)) return null;
 
   const inferredQuality = normalizeQuality(
     [stream.quality, stream.title, stream.name].filter(Boolean).join(' '),
@@ -235,6 +267,245 @@ function deduplicateStreams(streams) {
     seen[key] = true;
     return true;
   });
+}
+
+function normalizeMediaType(value) {
+  const mediaType = String(value == null ? '' : value).toLowerCase();
+  if (mediaType === 'movie' || mediaType === 'film') return 'movie';
+  if (mediaType === 'tv' || mediaType === 'series' || mediaType === 'show') return 'tv';
+  return null;
+}
+
+function normalizeCountryCodes(countries) {
+  if (!Array.isArray(countries)) return [];
+  return countries
+    .map(function (country) {
+      if (typeof country === 'string') return country.trim().toUpperCase();
+      if (!country || typeof country !== 'object') return '';
+      return String(country.code || country.iso_3166_1 || '').trim().toUpperCase();
+    })
+    .filter(Boolean);
+}
+
+function uniqueTitles(titles) {
+  const seen = Object.create(null);
+  return toTitleList(titles).reduce(function (result, value) {
+    const title = String(value == null ? '' : value).trim();
+    const normalized = normalizeTitle(title);
+    if (title && normalized && !seen[normalized]) {
+      seen[normalized] = true;
+      result.push(title);
+    }
+    return result;
+  }, []);
+}
+
+function matchesMetadataIdentity(target, candidate) {
+  if (!target || !candidate) return false;
+  const targetType = normalizeMediaType(target.mediaType);
+  const candidateType = normalizeMediaType(candidate.mediaType);
+  if (!targetType || targetType !== candidateType) return false;
+
+  const targetId = String(target.tmdbId == null ? '' : target.tmdbId);
+  const candidateId = String(candidate.tmdbId == null ? candidate.id == null ? '' : candidate.id : candidate.tmdbId);
+  if (targetId && candidateId && targetId !== candidateId) return false;
+
+  if (targetId && candidateId && targetId === candidateId) {
+    return !(
+      target.releaseYear &&
+      candidate.releaseYear &&
+      Number(target.releaseYear) !== Number(candidate.releaseYear)
+    );
+  }
+
+  const targetTitles = uniqueTitles([
+    target.title,
+    target.originalTitle,
+    target.originalLanguageTitle,
+    target.alternativeTitles,
+  ]);
+  const candidateTitles = uniqueTitles([
+    candidate.title,
+    candidate.originalTitle,
+    candidate.originalLanguageTitle,
+    candidate.alternativeTitles,
+  ]);
+  if (!matchesAlternativeTitle(targetTitles, candidateTitles)) return false;
+
+  const targetYear = Number(target.releaseYear);
+  const candidateYear = Number(candidate.releaseYear);
+  if (!Number.isInteger(targetYear) || targetYear < 1800 || targetYear !== candidateYear) return false;
+
+  const targetLanguage = String(target.originalLanguage || '').trim().toLowerCase();
+  const candidateLanguage = String(candidate.originalLanguage || '').trim().toLowerCase();
+  if (!targetLanguage || !candidateLanguage || targetLanguage !== candidateLanguage) return false;
+
+  const targetCountries = normalizeCountryCodes(target.countries);
+  const candidateCountries = normalizeCountryCodes(candidate.countries);
+  if (
+    targetCountries.length &&
+    (!candidateCountries.length || !targetCountries.some(function (country) {
+      return candidateCountries.indexOf(country) !== -1;
+    }))
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function metadataYear(value) {
+  const match = String(value == null ? '' : value).match(/^(\d{4})/);
+  return match ? Number(match[1]) : null;
+}
+
+function metadataCountries(details, mediaType) {
+  const countries = mediaType === 'movie'
+    ? (details.production_countries || []).map(function (country) {
+      return {
+        code: String(country.iso_3166_1 || '').toUpperCase(),
+        name: String(country.name || ''),
+      };
+    })
+    : (details.origin_country || []).map(function (code) {
+      return { code: String(code).toUpperCase(), name: '' };
+    });
+  return countries.filter(function (country) { return country.code; });
+}
+
+function metadataAlternativeTitles(response, mediaType) {
+  const records = response && (response.titles || response.results);
+  if (!Array.isArray(records)) return [];
+  return records
+    .filter(function (record) {
+      return !record.iso_3166_1 || String(record.iso_3166_1).trim().length > 0;
+    })
+    .map(function (record) {
+      return mediaType === 'tv' ? record.title || record.name : record.title;
+    })
+    .filter(function (title) { return typeof title === 'string' && title.trim(); });
+}
+
+function getInjectedTmdbBearerToken() {
+  let token = '';
+  try {
+    if (typeof TMDB_API_KEY !== 'undefined') token = String(TMDB_API_KEY || '').trim();
+  } catch (error) {
+    return '';
+  }
+  return /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token) ? token : '';
+}
+
+function resolveTmdbMetadata(tmdbId, mediaType, season, episode, options) {
+  const settings = options || {};
+  const normalizedType = normalizeMediaType(mediaType);
+  const id = String(tmdbId == null ? '' : tmdbId).trim();
+  const authToken = String(settings.authToken || '').trim();
+  const requestFetch = settings.fetch;
+  if (
+    !normalizedType ||
+    !/^\d+$/.test(id) ||
+    !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(authToken) ||
+    typeof requestFetch !== 'function'
+  ) {
+    return Promise.resolve(null);
+  }
+
+  const prefix = 'https://api.themoviedb.org/3/' + normalizedType + '/' + encodeURIComponent(id);
+  const headers = {
+    Authorization: 'Bearer ' + authToken,
+    Accept: 'application/json',
+  };
+  const timeoutMs = Number(settings.timeoutMs) || DEFAULT_PROVIDER_TIMEOUT_MS;
+
+  function requestJson(path) {
+    return withTimeout(
+      async function () {
+        const response = await requestFetch(prefix + path, { method: 'GET', headers: headers });
+        if (!response || !response.ok || typeof response.json !== 'function') {
+          throw new Error('TMDB request failed');
+        }
+        return response.json();
+      },
+      timeoutMs,
+      settings.timerApi,
+    );
+  }
+
+  return requestJson('')
+    .then(async function (details) {
+      if (!details || typeof details !== 'object') return null;
+      const altPath = '/alternative_titles';
+      const alternativeResponse = await requestJson(altPath).catch(function () { return null; });
+      let episodeInfo = null;
+      const seasonNumber = Number(season);
+      const episodeNumber = Number(episode);
+      if (
+        normalizedType === 'tv' &&
+        season != null &&
+        episode != null &&
+        Number.isInteger(seasonNumber) &&
+        seasonNumber >= 0 &&
+        Number.isInteger(episodeNumber) &&
+        episodeNumber >= 0
+      ) {
+        const episodeData = await requestJson(
+          '/season/' + seasonNumber + '/episode/' + episodeNumber,
+        ).catch(function () { return null; });
+        if (
+          !episodeData ||
+          Number(episodeData.season_number) !== seasonNumber ||
+          Number(episodeData.episode_number) !== episodeNumber
+        ) {
+          return null;
+        }
+        episodeInfo = {
+          seasonNumber: seasonNumber,
+          episodeNumber: episodeNumber,
+          title: String(episodeData.name || ''),
+          airDate: String(episodeData.air_date || ''),
+          runtimeMinutes: episodeData.runtime != null && Number.isFinite(Number(episodeData.runtime))
+            ? Number(episodeData.runtime)
+            : null,
+        };
+      }
+
+      const title = String(normalizedType === 'movie' ? details.title || '' : details.name || '').trim();
+      const originalTitle = String(
+        normalizedType === 'movie'
+          ? details.original_title || title
+          : details.original_name || title,
+      ).trim();
+      const alternativeTitles = uniqueTitles(metadataAlternativeTitles(alternativeResponse, normalizedType))
+        .filter(function (candidateTitle) {
+          return normalizeTitle(candidateTitle) !== normalizeTitle(title) &&
+            normalizeTitle(candidateTitle) !== normalizeTitle(originalTitle);
+        });
+
+      return {
+        tmdbId: id,
+        mediaType: normalizedType,
+        title: title,
+        originalTitle: originalTitle,
+        originalLanguageTitle: originalTitle,
+        alternativeTitles: alternativeTitles,
+        releaseYear: metadataYear(
+          normalizedType === 'movie' ? details.release_date : details.first_air_date,
+        ),
+        originalLanguage: String(details.original_language || '').toLowerCase(),
+        countries: metadataCountries(details, normalizedType),
+        episode: episodeInfo,
+      };
+    })
+    .catch(function () {
+      logDiagnostic('metadata_error', 'tmdb', { error_code: 'metadata_unavailable' });
+      return null;
+    });
+}
+
+function isMetadataMatch(target, stream) {
+  if (!target) return true;
+  const candidateMetadata = stream && stream.metadata ? stream.metadata : stream;
+  return matchesMetadataIdentity(target, candidateMetadata);
 }
 
 function createTimeoutError() {
@@ -338,6 +609,10 @@ function createProviderRegistry(options) {
       if (typeof provider.supports === 'function' && !provider.supports(query)) {
         return [];
       }
+      if (provider.requiresMetadata !== false && !query.metadata) {
+        logDiagnostic('provider_skipped', provider.id, { reason: 'metadata_unavailable' });
+        return [];
+      }
       const results = await withTimeout(
         function () { return provider.search(context); },
         timeoutMs,
@@ -347,7 +622,14 @@ function createProviderRegistry(options) {
       const normalized = (Array.isArray(results) ? results : [])
         .map(normalizeStream)
         .filter(Boolean)
-        .filter(function (stream) { return matchesEpisode(query, stream); });
+        .filter(function (stream) {
+          return matchesEpisode(query, stream) && isMetadataMatch(query.metadata, stream);
+        })
+        .map(function (stream) {
+          const result = Object.assign({}, stream);
+          delete result.metadata;
+          return result;
+        });
       logDiagnostic('provider_complete', provider.id, {
         duration_ms: Date.now() - startedAt,
         streams: normalized.length,
@@ -379,6 +661,7 @@ const providerRegistry = createProviderRegistry();
 providerRegistry.register({
   id: 'bbb-playback-test',
   enabled: true,
+  requiresMetadata: false,
   timeoutMs: DEFAULT_PROVIDER_TIMEOUT_MS,
   supports: function (query) {
     return String(query.tmdbId) === TEST_MOVIE_ID && query.mediaType === 'movie';
@@ -398,17 +681,30 @@ providerRegistry.register({
 });
 
 async function getStreams(tmdbId, mediaType, season, episode) {
+  let metadata = null;
+  const isPlaybackTest = String(tmdbId) === TEST_MOVIE_ID && mediaType === 'movie';
+  const runtimeFetch = typeof fetch === 'function' ? fetch : null;
+  const bearerToken = getInjectedTmdbBearerToken();
+  if (!isPlaybackTest && runtimeFetch && bearerToken) {
+    metadata = await resolveTmdbMetadata(tmdbId, mediaType, season, episode, {
+      authToken: bearerToken,
+      fetch: runtimeFetch,
+    });
+  }
   return providerRegistry.search({
     tmdbId: tmdbId,
     mediaType: mediaType,
     season: season,
     episode: episode,
+    metadata: metadata,
   });
 }
 
 module.exports = {
   getStreams: getStreams,
   createProviderRegistry: createProviderRegistry,
+  resolveTmdbMetadata: resolveTmdbMetadata,
+  matchesMetadataIdentity: matchesMetadataIdentity,
   normalizeTitle: normalizeTitle,
   matchesAlternativeTitle: matchesAlternativeTitle,
   parseEpisodePosition: parseEpisodePosition,
@@ -417,4 +713,5 @@ module.exports = {
   normalizeQuality: normalizeQuality,
   normalizeSubtitles: normalizeSubtitles,
   deduplicateStreams: deduplicateStreams,
+  isValidStreamUrl: isValidStreamUrl,
 };
