@@ -1,99 +1,149 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 package app.nekodrama
 
-import android.app.AlertDialog
-import android.content.Context
+import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.graphics.Color as NativeColor
+import android.graphics.Typeface
 import android.net.Uri
-import android.view.ViewGroup
-import androidx.annotation.OptIn
-import androidx.compose.foundation.background
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
+import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
+import androidx.core.view.*
+import androidx.datastore.preferences.core.Preferences
+import androidx.lifecycle.*
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.*
-import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.ui.PlayerView
+import androidx.media3.ui.*
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import java.io.IOException
 
-private val network = OkHttpClient.Builder()
-    .followSslRedirects(false)
+private val network = OkHttpClient.Builder().followSslRedirects(false)
     .addInterceptor { chain ->
         if (!chain.request().url.isHttps) throw IOException("HTTPS required")
         chain.proceed(chain.request())
     }.build()
 
-private fun chooseTrack(context: Context, player: Player, type: Int) {
-    val video = type == C.TRACK_TYPE_VIDEO
-    val names = mutableListOf(if (video) "Automatic" else "Off")
-    val choices = mutableListOf<TrackSelectionOverride?>(null)
-    player.currentTracks.groups.filter { it.type == type }.forEach { group ->
-        for (index in 0 until group.length) {
-            if (!group.isTrackSupported(index)) continue
-            val f = group.getTrackFormat(index)
-            val label = if (video) {
-                if (f.height > 0) "${f.height}p" else "Video ${names.size}"
-            } else f.label ?: f.language ?: "Subtitles ${names.size}"
-            names += if (group.isTrackSelected(index)) "✓  $label" else label
-            choices += TrackSelectionOverride(group.mediaTrackGroup, index)
+@Composable
+private fun Fullscreen(activity: Activity, tv: Boolean, landscape: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(activity) {
+        val previous = activity.requestedOrientation
+        val window = activity.window
+        val brightness = window.attributes.screenBrightness
+        val bars = WindowCompat.getInsetsController(window, view)
+        val oldBehavior = bars.systemBarsBehavior
+        val flags = WindowInsetsCompat.Type.systemBars()
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars.hide(flags)
+        if (!tv && landscape) activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        onDispose {
+            bars.systemBarsBehavior = oldBehavior
+            bars.show(flags)
+            window.attributes = window.attributes.apply { screenBrightness = brightness }
+            if (!tv) activity.requestedOrientation = previous
         }
     }
-    AlertDialog.Builder(context)
-        .setTitle(if (video) "Quality" else "Subtitles")
-        .setItems(names.toTypedArray()) { _, index ->
-            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                .clearOverridesOfType(type)
-                .setTrackTypeDisabled(type, !video && index == 0)
-                .apply { choices[index]?.let { setOverrideForType(it) } }
-                .build()
-        }.show()
 }
 
-@OptIn(UnstableApi::class)
-@Composable
-fun Playback(item: Title, resume: Boolean, subtitles: Boolean, save: (Title) -> Unit, exit: () -> Unit) {
-    val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var failed by remember { mutableStateOf(false) }
-    val player = remember(item.url) {
-        val media = MediaItem.Builder().setUri(secureUrl(item.url))
-        if (item.subtitle.isNotEmpty()) {
-            val uri = Uri.parse(secureUrl(item.subtitle))
-            val mime = if (uri.path.orEmpty().endsWith(".srt", true)) MimeTypes.APPLICATION_SUBRIP else MimeTypes.TEXT_VTT
-            media.setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(uri)
-                .setMimeType(mime).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()))
+private fun buildPlayer(activity: Activity, item: Title, metrics: Metrics, resume: Boolean,
+    subtitles: Boolean, tv: Boolean): ExoPlayer {
+    val media = MediaItem.Builder().setUri(secureUrl(item.url))
+    if (item.subtitle.isNotEmpty()) {
+        val uri = Uri.parse(secureUrl(item.subtitle))
+        val mime = if (uri.path.orEmpty().endsWith(".srt", true)) MimeTypes.APPLICATION_SUBRIP else MimeTypes.TEXT_VTT
+        media.setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(uri)
+            .setMimeType(mime).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()))
+    }
+    val source = OkHttpDataSource.Factory(network).setTransferListener(metrics)
+    return ExoPlayer.Builder(activity)
+        .setMediaSourceFactory(DefaultMediaSourceFactory(source))
+        .setAudioAttributes(AudioAttributes.DEFAULT, true)
+        .setHandleAudioBecomingNoisy(true)
+        .build().apply {
+            addAnalyticsListener(metrics)
+            if (tv) setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
+            trackSelectionParameters = trackSelectionParameters.buildUpon()
+                .setPreferredTextLanguage(preferredCaption(subtitles))
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitles).build()
+            setMediaItem(media.build(), if (resume) item.position else 0L)
         }
-        ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(network)))
-            .setAudioAttributes(AudioAttributes.DEFAULT, true)
-            .setHandleAudioBecomingNoisy(true)
-            .build().apply {
-                trackSelectionParameters = trackSelectionParameters.buildUpon()
-                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitles).build()
-                setMediaItem(media.build(), if (resume) item.position else 0L)
-            }
+}
+
+private fun Player.phaseNow() = phase(playerError != null, playbackState == Player.STATE_ENDED,
+    playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_IDLE, isPlaying)
+
+@Composable
+fun Playback(item: Title, resume: Boolean, subtitles: Boolean, tv: Boolean, prefs: Preferences,
+    save: (Title) -> Unit, exit: () -> Unit) {
+    val activity = LocalContext.current as Activity
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    Fullscreen(activity, tv, prefs[autoLandscape] ?: true)
+    val metrics = remember { Metrics() }
+    val player = remember { buildPlayer(activity, item, metrics, resume, subtitles, tv) }
+    val seek = interval(prefs[seekSeconds])
+    var state by remember { mutableStateOf(Phase.Loading) }
+    var visible by remember { mutableStateOf(true) }
+    var locked by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf<String?>(null) }
+    var tick by remember { mutableLongStateOf(0) }
+    var rate by remember { mutableStateOf<Long?>(null) }
+    var interaction by remember { mutableLongStateOf(0) }
+    var drag by remember { mutableStateOf<Long?>(null) }
+    var resize by remember { mutableIntStateOf(0) }
+    var feedback by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    val root = remember { FocusRequester() }
+    fun wake() { visible = true; interaction++ }
+    fun skip(seconds: Int) {
+        if (!player.isCurrentMediaItemSeekable) return
+        player.seekTo(skipTo(player.currentPosition, player.duration, seconds))
+        feedback = (if (seconds > 0) "+" else "") + "$seconds s"
+        tick++
+        wake()
+    }
+    fun toggle() {
+        wake()
+        when (state) {
+            Phase.Failed -> { player.prepare(); player.play() }
+            Phase.Finished -> { player.seekTo(0); player.play() }
+            else -> if (player.playWhenReady) player.pause() else player.play()
+        }
     }
     fun checkpoint() {
-        if (player.duration > 0 && player.playerError == null) {
-            save(item.copy(position = resumePoint(player.currentPosition, player.duration), duration = player.duration))
-        }
+        val pos = checkpointPosition(player.phaseNow(), player.currentPosition, player.duration) ?: return
+        save(item.copy(position = pos, duration = player.duration.coerceAtLeast(0)))
     }
     DisposableEffect(player, lifecycle) {
         val listener = object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) { failed = true }
-            override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) checkpoint()
+            override fun onEvents(p: Player, events: Player.Events) {
+                val next = p.phaseNow()
+                if (state != next) {
+                    state = next
+                    if (next == Phase.Failed || next == Phase.Finished) {
+                        locked = false
+                        menu = null
+                        drag = null
+                        wake()
+                    }
+                    if (next == Phase.Paused || next == Phase.Finished) checkpoint()
+                }
+                tick++
             }
         }
         val observer = LifecycleEventObserver { _, event ->
@@ -111,30 +161,104 @@ fun Playback(item: Title, resume: Boolean, subtitles: Boolean, save: (Title) -> 
         }
     }
     LaunchedEffect(player) {
+        var start = SystemClock.elapsedRealtime()
+        var total = metrics.bytes.get()
+        var saved = start
+        var previousCounters = player.videoDecoderCounters
+        var previousRendered = previousCounters?.renderedOutputBufferCount
         while (true) {
-            delay(5000)
-            if (player.isPlaying) checkpoint()
+            delay(250)
+            tick++
+            val now = SystemClock.elapsedRealtime()
+            if (now - start >= 1000) {
+                val counters = player.videoDecoderCounters?.apply { ensureUpdated() }
+                val rendered = counters?.renderedOutputBufferCount
+                metrics.renderedFps = if (previousCounters === counters)
+                    renderedRate(previousRendered, rendered, now - start) else null
+                previousCounters = counters
+                previousRendered = rendered
+                val bytes = metrics.bytes.get()
+                rate = (bytes - total) * 8 / (now - start)
+                start = now
+                total = bytes
+            }
+            if (now - saved >= 5000 && player.isPlaying) { checkpoint(); saved = now }
         }
     }
-    Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TextButton(onClick = exit) { Text("Back") }
-            TextButton(onClick = { chooseTrack(context, player, C.TRACK_TYPE_VIDEO) }) { Text("Quality") }
-            TextButton(onClick = { chooseTrack(context, player, C.TRACK_TYPE_TEXT) }) { Text("Subtitles") }
+    val accessible = LocalAccessibilityManager.current
+    LaunchedEffect(state, visible, interaction, locked, menu, drag) {
+        if (visible && canHide(state, locked, menu != null, drag != null)) {
+            delay(accessible?.calculateRecommendedTimeoutMillis(4000L, true, true, true) ?: 4000L)
+            visible = false
         }
-        if (failed) {
-            Text("Playback failed. Check the link, network and device codecs.", Modifier.padding(16.dp))
-            Button(onClick = { failed = false; player.prepare(); player.play() }) { Text("Retry") }
-        } else AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    layoutParams = ViewGroup.LayoutParams(-1, -1)
+    }
+    LaunchedEffect(feedback, interaction) {
+        if (feedback.isNotEmpty()) { delay(900); feedback = "" }
+    }
+    LaunchedEffect(visible, menu) {
+        if (tv && menu == null) {
+            if (visible) focus.requestFocus() else root.requestFocus()
+        }
+    }
+    BackHandler {
+        when {
+            menu != null -> menu = null
+            locked -> { locked = false; wake() }
+            tv && visible && state == Phase.Running -> visible = false
+            else -> exit()
+        }
+    }
+    CompositionLocalProvider(LocalTV provides tv) {
+        Box(Modifier.fillMaxSize().background(Color.Black).focusRequester(root)
+            .onPreviewKeyEvent { key ->
+                val code = key.nativeKeyEvent.keyCode
+                if (!tv || menu != null || key.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                interaction++
+                when (code) {
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { toggle(); true }
+                    KeyEvent.KEYCODE_MEDIA_PLAY -> { player.play(); true }
+                    KeyEvent.KEYCODE_MEDIA_PAUSE -> { player.pause(); true }
+                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { skip(seek); true }
+                    KeyEvent.KEYCODE_MEDIA_REWIND -> { skip(-seek); true }
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                    KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER ->
+                        if (visible) false else {
+                            if (code == KeyEvent.KEYCODE_DPAD_LEFT) skip(-seek)
+                            if (code == KeyEvent.KEYCODE_DPAD_RIGHT) skip(seek)
+                            wake()
+                            true
+                        }
+                    else -> false
+                }
+            }.focusable(tv)) {
+            AndroidView(factory = { context ->
+                PlayerView(context).apply {
+                    useController = false
+                    isFocusable = false
+                    descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
                     this.player = player
                     keepScreenOn = true
-                    setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                    requestFocus()
+                    subtitleView?.apply {
+                        setApplyEmbeddedStyles(false)
+                        setFractionalTextSize(.053f * captionScale(prefs[textScale]) / 100)
+                        setStyle(CaptionStyleCompat(NativeColor.WHITE,
+                            if (prefs[captionBox] != false) 0xb31e1e2e.toInt() else NativeColor.TRANSPARENT,
+                            NativeColor.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, NativeColor.BLACK, Typeface.DEFAULT))
+                    }
                 }
-            }, modifier = Modifier.fillMaxSize()
-        )
+            }, modifier = Modifier.fillMaxSize(), update = { view ->
+                view.resizeMode = listOf(AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                    AspectRatioFrameLayout.RESIZE_MODE_FILL, AspectRatioFrameLayout.RESIZE_MODE_ZOOM)[resize]
+            })
+            if (!tv) Gestures(activity, locked, seek, { if (visible) visible = false else wake() },
+                ::skip) { feedback = it; interaction++ }
+            if (state == Phase.Loading) CircularProgressIndicator(Modifier.align(Alignment.Center).padding(top = 70.dp).size(28.dp), color = pink)
+            if (visible) PlayerChrome(item, player, state, tick, tv, locked, seek, focus, resize, drag,
+                exit, ::toggle, ::skip, { locked = !locked; wake() }, { resize = (resize + 1) % 3; wake() },
+                { menu = it; wake() }, { drag = it; wake() })
+            if (feedback.isNotEmpty()) Feedback(feedback)
+            menu?.let { PlayerPanel(it, player, metrics, rate, tick, tv) { menu = null; wake() } }
+        }
     }
 }

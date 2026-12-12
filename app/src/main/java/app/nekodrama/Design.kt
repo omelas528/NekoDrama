@@ -43,7 +43,7 @@ fun Action(text: String, selected: Boolean = false, modifier: Modifier = Modifie
 
 @Composable
 fun Heading(value: String) {
-    Text(value, fontWeight = FontWeight.SemiBold, fontSize = 21.sp, modifier = Modifier.padding(top = 8.dp))
+    Text(value, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, letterSpacing = (-0.3).sp, modifier = Modifier.padding(top = 8.dp))
 }
 
 @Composable
@@ -92,10 +92,10 @@ fun FrameArt(seed: Int, modifier: Modifier) {
 }
 
 @Composable
-fun Tile(item: Title, hero: Boolean = false, click: () -> Unit) {
+fun Tile(item: Title, hero: Boolean = false, expanded: Boolean = false, click: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(20.dp)
-    val width = if (hero) Modifier.fillMaxWidth() else Modifier.width(if (LocalTV.current) 210.dp else 168.dp)
+    val width = if (hero || expanded) Modifier.fillMaxWidth() else Modifier.width(if (LocalTV.current) 210.dp else 168.dp)
     Column(width.clip(shape).background(panel).border(if (focused) 3.dp else 0.dp,
         if (focused) pink else Color.Transparent, shape).onFocusChanged { focused = it.isFocused }
         .clickable(onClick = click).padding(5.dp)) {
@@ -105,8 +105,8 @@ fun Tile(item: Title, hero: Boolean = false, click: () -> Unit) {
                 Modifier.padding(10.dp).background(base.copy(alpha = .86f), RoundedCornerShape(12.dp))
                     .padding(horizontal = 10.dp, vertical = 4.dp), color = pink, fontSize = 11.sp)
         }
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(item.name, maxLines = 2, fontWeight = FontWeight.Bold, fontSize = if (hero) 23.sp else 16.sp)
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(item.name, maxLines = 2, fontWeight = FontWeight.Bold, lineHeight = if (hero) 30.sp else 22.sp, fontSize = if (hero) 24.sp else 16.sp)
             val minutes = item.position / 60000
             val seconds = (item.position / 1000 % 60).toString().padStart(2, '0')
             Text(if (item.position > 0) "Resume  ·  $minutes:$seconds" else

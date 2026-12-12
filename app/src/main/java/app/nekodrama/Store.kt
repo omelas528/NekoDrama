@@ -30,6 +30,10 @@ val showSamples = booleanPreferencesKey("samples")
 val autoResume = booleanPreferencesKey("resume")
 val captions = booleanPreferencesKey("captions")
 val tvMode = booleanPreferencesKey("tv")
+val seekSeconds = intPreferencesKey("seek_seconds")
+val textScale = intPreferencesKey("subtitle_scale")
+val captionBox = booleanPreferencesKey("subtitle_box")
+val autoLandscape = booleanPreferencesKey("auto_landscape")
 
 class Store(app: Application) : AndroidViewModel(app) {
     private val db = Room.databaseBuilder(app, DatabaseStore::class.java, "library.db").build()
@@ -37,6 +41,9 @@ class Store(app: Application) : AndroidViewModel(app) {
     private val settings = app.preferences
     val options = settings.data
     val rows = dao.observe()
+    fun number(key: Preferences.Key<Int>, value: Int) {
+        viewModelScope.launch { settings.edit { it[key] = value } }
+    }
     fun toggle(key: Preferences.Key<Boolean>, value: Boolean) {
         viewModelScope.launch { settings.edit { it[key] = value } }
     }

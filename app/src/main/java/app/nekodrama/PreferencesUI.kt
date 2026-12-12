@@ -1,0 +1,66 @@
+package app.nekodrama
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.Preferences
+
+@Composable
+private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Heading(title)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(panel).padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
+}
+
+@Composable
+private fun Option(label: String, value: Boolean, change: (Boolean) -> Unit) {
+    var focus by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+        .background(if (focus) base else Color.Transparent)
+        .border(2.dp, if (focus) pink else Color.Transparent, RoundedCornerShape(14.dp))
+        .onFocusChanged { focus = it.isFocused }.toggleable(value, role = Role.Switch, onValueChange = change)
+        .heightIn(min = 56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(value, onCheckedChange = null)
+    }
+}
+
+@Composable
+fun Settings(prefs: Preferences, tv: Boolean, store: Store) {
+    var prompt by remember { mutableStateOf(false) }
+    Group("Playback") {
+        Option("Resume playback", prefs[autoResume] ?: true) { store.toggle(autoResume, it) }
+        Option("Landscape on phones", prefs[autoLandscape] ?: true) { store.toggle(autoLandscape, it) }
+        val seek = interval(prefs[seekSeconds])
+        Action("Seek interval   ·   $seek seconds", true) {
+            store.number(seekSeconds, seekOptions[(seekOptions.indexOf(seek) + 1) % seekOptions.size])
+        }
+    }
+    Group("Subtitles") {
+        Option("Prefer English captions", prefs[captions] ?: true) { store.toggle(captions, it) }
+        Option("Dark background", prefs[captionBox] ?: true) { store.toggle(captionBox, it) }
+        val size = captionScale(prefs[textScale])
+        Action("Text size   ·   $size%", true) {
+            store.number(textScale, captionSizes[(captionSizes.indexOf(size) + 1) % captionSizes.size])
+        }
+    }
+    Group("Display and storage") {
+        Option("TV layout", tv) { store.toggle(tvMode, it) }
+        Action("Clear progress", true) { prompt = true }
+    }
+    Text("NekoDrama  ·  0.1.1", color = quiet)
+    if (prompt) AlertDialog(onDismissRequest = { prompt = false }, containerColor = panel,
+        title = { Text("Clear viewing progress?") },
+        text = { Text("All resume points will be removed. Your saved titles will stay in the library.") },
+        confirmButton = { Action("Clear", true) { store.clear(); prompt = false } },
+        dismissButton = { Action("Cancel") { prompt = false } })
+}

@@ -19,6 +19,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.datastore.preferences.core.emptyPreferences
@@ -42,8 +45,21 @@ class MainActivity : ComponentActivity() {
 }
 
 private val tabs = listOf("Home","Discover","Search","Library","Extensions","Settings")
+private val puzzle = ImageVector.Builder("Extensions", 24.dp, 24.dp, 24f, 24f).apply {
+    path(fill = SolidColor(Color.Black)) {
+        moveTo(4f, 4f); horizontalLineTo(9f)
+        curveTo(8f, 0f, 16f, 0f, 15f, 4f)
+        horizontalLineTo(20f); verticalLineTo(9f)
+        curveTo(24f, 8f, 24f, 16f, 20f, 15f)
+        verticalLineTo(20f); horizontalLineTo(15f)
+        curveTo(16f, 15f, 8f, 15f, 9f, 20f)
+        horizontalLineTo(4f); verticalLineTo(15f)
+        curveTo(9f, 16f, 9f, 8f, 4f, 9f)
+        close()
+    }
+}.build()
 private val icons = listOf(Icons.Default.Home, Icons.Default.Star, Icons.Default.Search,
-    Icons.Default.Favorite, Icons.Default.Add, Icons.Default.Settings)
+    Icons.Default.Favorite, puzzle, Icons.Default.Settings)
 
 @Composable
 private fun App(store: Store, television: Boolean) {
@@ -79,7 +95,7 @@ private fun App(store: Store, television: Boolean) {
         }
     }
     playing?.let {
-        Playback(it, resume, subs, store::save) { playing = null }
+        Playback(it, resume, subs, tv, prefs, store::save) { playing = null }
         return
     }
     CompositionLocalProvider(LocalTV provides tv) {
@@ -139,7 +155,22 @@ private fun App(store: Store, television: Boolean) {
                                 label = { Text("Search titles") }, singleLine = true)
                             val matches = catalog.filterBy(query, null)
                             if (matches.isEmpty()) Text("No matching titles.")
-                            else Shelf("Results  ·  ${matches.size}", matches, open)
+                            else {
+                                Heading("Results  ·  ${matches.size}")
+                                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                    val columns = (maxWidth / 166.dp).toInt().coerceIn(1, 5)
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        matches.chunked(columns).forEach { group ->
+                                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                group.forEach { item ->
+                                                    Box(Modifier.weight(1f)) { Tile(item, expanded = true) { open(item) } }
+                                                }
+                                                repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         page == 3 -> {
                             val saved = catalog.filter { it.saved }
@@ -158,18 +189,7 @@ private fun App(store: Store, television: Boolean) {
                             Action(if (samples) "Disable samples" else "Enable samples") { store.toggle(showSamples, !samples) }
                             Text("Only providers bundled with the app can run.", color = quiet)
                         }
-                        else -> {
-                            Heading("Playback")
-                            Action("Resume playback  ·  " + onOff(resume)) { store.toggle(autoResume, !resume) }
-                            Action("Subtitles  ·  " + onOff(subs)) { store.toggle(captions, !subs) }
-                            Heading("Display & data")
-                            Action("TV layout  ·  " + onOff(tv)) { store.toggle(tvMode, !tv) }
-                            Action(if (confirm) "Confirm clearing progress" else "Clear progress") {
-                                if (confirm) store.clear()
-                                confirm = !confirm
-                            }
-                            Text("NekoDrama  ·  0.1.0", color = quiet)
-                        }
+                        else -> Settings(prefs, tv, store)
                     }
                 }
             }
@@ -178,7 +198,7 @@ private fun App(store: Store, television: Boolean) {
     }
 }
 
-private fun onOff(value: Boolean) = if (value) "On" else "Off"
+
 
 @Composable
 private fun TVLayout(page: Int, navigate: (Int) -> Unit, content: @Composable () -> Unit) {
@@ -199,12 +219,12 @@ private fun TVLayout(page: Int, navigate: (Int) -> Unit, content: @Composable ()
 
 @Composable
 private fun PhoneLayout(page: Int, navigate: (Int) -> Unit, content: @Composable () -> Unit) {
-    Column(Modifier.safeDrawingPadding()) {
-        Box(Modifier.weight(1f)) { content() }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+        Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp)) { content() }
         NavigationBar(containerColor = Color(0xff181825), windowInsets = WindowInsets(0)) {
             tabs.forEachIndexed { index, name ->
                 NavigationBarItem(page == index, { navigate(index) }, { Icon(icons[index], name) },
-                    label = { Text(name, fontSize = 11.sp, maxLines = 1) }, alwaysShowLabel = false)
+                    label = { Text(if (index == 4) "Add-ons" else name, fontSize = 12.sp, maxLines = 1) }, alwaysShowLabel = false)
             }
         }
     }
