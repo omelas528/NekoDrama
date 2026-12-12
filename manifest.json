@@ -1,6 +1,6 @@
 {
   "name": "NekoDrama",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Asian dramas, without the drama.",
   "author": "NekoDrama",
   "scrapers": [
@@ -8,7 +8,7 @@
       "id": "nekodrama-test",
       "name": "NekoDrama Playback Test",
       "description": "Opt-in Big Buck Bunny playback smoke test.",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "filename": "providers/nekodrama.js",
       "supportedTypes": ["movie"],
       "enabled": false,

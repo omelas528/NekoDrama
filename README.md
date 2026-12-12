@@ -2,59 +2,66 @@
 
 Asian dramas, without the drama.
 
-## v0.1.0 playback smoke test
+## v0.2.0 provider framework
 
-This prototype contains one opt-in stream for Big Buck Bunny (TMDB movie ID
-`10378`). It does not search for or provide Asian dramas yet. The sample film
-is by the Blender Foundation and is available under CC BY 3.0:
-[Blender Foundation attribution](https://peach.blender.org/about/).
+NekoDrama now has a bundled, modular provider registry with independent
+provider failure handling, request/provider deadlines when JavaScript timers
+are available, Unicode-aware title matching, strict season/episode matching,
+stream normalization and structured diagnostics. No third-party packages or
+cross-file imports are used: both Nuvio and Nuvio Arc load the scraper as one
+CommonJS JavaScript file.
 
-The provider returns a stream only for that movie ID and `mediaType ===
-"movie"`; all other requests return an empty list.
+The registry is infrastructure only. It contains no Asian drama or BL
+streaming sources, and does not include unverified endpoints or access-control
+bypasses. Future providers must use authorized APIs and playback sources.
+Alternative-title helpers are available to those adapters; the Nuvio scraper
+contract supplies only TMDB ID, media type, season and episode, not title
+metadata.
 
-## Nuvio and Nuvio Arc compatibility
+## Runtime limitations
 
-The manifest uses NuvioTV's native scraper-repository format: a JSON object
-with a `scrapers` array, where each entry has `id`, `name`, `version`, and
-`filename`. The JavaScript file is resolved relative to the manifest URL.
+Both apps support the same `module.exports.getStreams(tmdbId, mediaType,
+season, episode)` API and array-of-streams response format. Arc
+`1.2.0-arc.6` and NuvioTV `1.2.0-beta.5` use a native HTTP client with 30-second
+connect/read timeouts and a 60-second overall scraper execution timeout.
+Arc's bundled JavaScript runtime does not provide `setTimeout`; the registry
+therefore relies on the host network deadlines there. Where timers exist, the
+framework applies an 18-second deadline per provider and request. Timed-out
+or failed providers are logged and do not discard results from other providers.
 
-Both apps execute CommonJS scraper files and call
-`module.exports.getStreams(tmdbId, mediaType, season, episode)`. They await its
-result, which must be an array of stream objects with a `url` and preferably a
-`title` (this provider also supplies `name`). The plugin runtime source at
-NuvioTV `1.2.0-beta.5` and Nuvio Arc `1.2.0-arc.6` has the same Git blob, and
-the scraper manifest fields used here are supported by both.
+Diagnostics contain component, event, provider ID, duration, stream count or a
+generic error code only. They deliberately omit exception messages, URLs,
+titles, headers and credentials.
 
-References:
+## Big Buck Bunny smoke test
+
+The original test remains in the manifest, for movie ID `10378`, and is
+disabled by default. It returns the Big Buck Bunny sample MP4 only for that
+movie request. The sample is by the Blender Foundation under CC BY 3.0:
+[attribution](https://peach.blender.org/about/).
+
+Live stream testing is intentionally skipped in this release because TMDB
+search is currently malfunctioning across Nuvio clients. Prior testing in this
+environment was also unable to reach the sample URL due to DNS monitoring.
+Actual stream availability and playback on your Android TV remain unverified.
+
+## Nuvio Arc installation
+
+Add this manifest URL from **Settings → Plugins**:
+
+`https://raw.githubusercontent.com/omelas528/NekoDrama/main/manifest.json`
+
+Confirm the repository trust prompt. The smoke-test provider remains off until
+you explicitly enable **NekoDrama Playback Test**.
+
+## Compatibility references
 
 - [NuvioTV manifest model](https://github.com/NuvioMedia/NuvioTV/blob/1.2.0-beta.5/app/src/main/java/com/nuvio/tv/domain/model/Plugin.kt)
 - [NuvioTV runtime](https://github.com/NuvioMedia/NuvioTV/blob/1.2.0-beta.5/app/src/full/java/com/nuvio/tv/core/plugin/PluginRuntime.kt)
 - [Nuvio Arc manifest model](https://github.com/ysosrs123/NuvioTV-Fork/blob/1.2.0-arc.6/app/src/main/java/com/nuvio/tv/domain/model/Plugin.kt)
 - [Nuvio Arc runtime](https://github.com/ysosrs123/NuvioTV-Fork/blob/1.2.0-arc.6/app/src/full/java/com/nuvio/tv/core/plugin/PluginRuntime.kt)
 
-## Install and test on Nuvio Arc
-
-After this repository is pushed to `main`:
-
-1. In Arc, open **Settings → Plugins** and add this repository URL:
-   `https://raw.githubusercontent.com/omelas528/NekoDrama/main/manifest.json`
-2. Confirm the repository trust prompt.
-3. In the provider list, enable **NekoDrama Playback Test**. It is disabled
-   by default so the test is opt-in.
-4. Open the Big Buck Bunny movie entry (TMDB ID `10378`) and run the provider
-   test, or open the movie and select the NekoDrama stream.
-5. Start playback and confirm video, audio, seeking, and external-player
-   behavior on your device.
-
-The draft's Google-hosted sample URL was blocked in this environment by its
-DNS-monitoring proxy (`403 Blocked by DNS monitoring proxy`), before a
-successful request to the media origin. The URL and response format are
-implemented, but live availability and playback have not been verified here.
-Successful playback on your BuzzTV Android TV device still needs to be tested.
-
 ## Local checks
-
-Run the syntax and contract tests with:
 
 ```sh
 node --check providers/nekodrama.js
