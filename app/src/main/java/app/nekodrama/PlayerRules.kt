@@ -47,3 +47,9 @@ fun renderedRate(before: Int?, after: Int?, elapsedMs: Long): Int? {
     if (before == null || after == null || after < before || elapsedMs <= 0) return null
     return (((after - before) * 1000L + elapsedMs / 2) / elapsedMs).toInt()
 }
+
+val bufferNames = listOf("Automatic", "Low", "Balanced", "High")
+val bufferWindows = listOf(null, 6_000 to 15_000, 18_000 to 40_000, 40_000 to 90_000)
+val captionColors = listOf("White", "Butter", "Pink", "Mint")
+val captionPositions = listOf("Low", "Raised", "High")
+fun choice(index: Int?, count: Int): Int = index?.takeIf { it in 0 until count } ?: 0

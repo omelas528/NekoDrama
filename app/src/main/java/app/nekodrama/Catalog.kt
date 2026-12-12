@@ -42,7 +42,7 @@ object Direct : Provider {
     fun create(name: String, url: String, genre: String, sub: String): Title {
         require(name.isNotBlank() && genre in genres)
         val media = secureUrl(url)
-        require(media.substringBefore('?').substringAfterLast('.').lowercase() in listOf("mkv","mp4","m3u8"))
+        require(media.substringBefore('?').substringAfterLast('.').lowercase() in listOf("mkv","mp4","m3u8","mpd"))
         val caption = if (sub.isBlank()) "" else secureUrl(sub).also {
             require(it.substringBefore('?').substringAfterLast('.').lowercase() in listOf("vtt","srt"))
         }

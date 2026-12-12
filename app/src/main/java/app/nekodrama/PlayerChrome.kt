@@ -17,6 +17,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.*
@@ -83,7 +86,7 @@ private fun Control(label: String, modifier: Modifier = Modifier, primary: Boole
     val bg = when {
         focus -> Color.White
         primary -> pink
-        else -> panel.copy(.88f)
+        else -> panel.copy(.68f)
     }
     Surface(modifier = modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
         .onFocusChanged { focus = it.isFocused }
@@ -97,6 +100,35 @@ private fun Control(label: String, modifier: Modifier = Modifier, primary: Boole
                 "Pause" -> Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     repeat(2) { Spacer(Modifier.size(6.dp, 22.dp).background(LocalContentColor.current)) }
                 }
+                "Quality", "Audio", "Statistics", "Speed", "Subtitles", "Portrait", "Landscape" -> {
+                    val tint = LocalContentColor.current
+                    Canvas(Modifier.size(22.dp)) {
+                        val u = size.width / 24
+                        val line = Stroke(2*u, cap = StrokeCap.Round)
+                        fun segment(x: Int, y: Int, a: Int, b: Int) =
+                            drawLine(tint, Offset(x*u,y*u), Offset(a*u,b*u),2*u, StrokeCap.Round)
+                        when (label) {
+                            "Audio", "Statistics" -> listOf(6,14,20,12,16).forEachIndexed { i,h ->
+                                segment(4+i*4, if (label == "Audio") 12-h/2 else 22-h,
+                                    4+i*4, if (label == "Audio") 12+h/2 else 22)
+                            }
+                            "Speed" -> { drawArc(tint, 145f, 250f, false, style = line); segment(12,13,18,6) }
+                            "Quality" -> {
+                                for (y in listOf(5,12,19)) {
+                                    segment(2,y,22,y)
+                                    drawCircle(tint,3*u,Offset(if (y==12) 16*u else 8*u,y*u))
+                                }
+                            }
+                            else -> {
+                                val portrait = label == "Portrait"
+                                val pad = Offset(if (portrait) 6*u else 2*u, if (portrait) 2*u else 5*u)
+                                drawRoundRect(tint, pad, androidx.compose.ui.geometry.Size(size.width-2*pad.x,size.height-2*pad.y),
+                                    androidx.compose.ui.geometry.CornerRadius(2*u), style=line)
+                                if (label == "Subtitles") { segment(6,12,10,12); segment(14,12,18,12); segment(6,15,18,15) }
+                            }
+                        }
+                    }
+                }
                 "Lock" -> Icon(Icons.Default.Lock, null)
                 else -> Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             }
@@ -104,6 +136,7 @@ private fun Control(label: String, modifier: Modifier = Modifier, primary: Boole
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerChrome(item: Title, player: Player, state: Phase, tick: Long, tv: Boolean,
     locked: Boolean, seek: Int, focus: FocusRequester, resize: Int, drag: Long?,
@@ -111,7 +144,7 @@ fun PlayerChrome(item: Title, player: Player, state: Phase, tick: Long, tv: Bool
     cycle: () -> Unit, panel: (String) -> Unit, scrub: (Long?) -> Unit) {
     val activity = LocalContext.current as Activity
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val overlay = base.copy(alpha = .94f)
+    val overlay = base.copy(alpha = .84f)
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
         listOf(overlay, base.copy(.18f), base.copy(.2f), overlay)
     )).safeDrawingPadding().padding(horizontal = if (tv) 30.dp else 14.dp, vertical = 6.dp)) {
@@ -162,16 +195,26 @@ fun PlayerChrome(item: Title, player: Player, state: Phase, tick: Long, tv: Bool
                 Text(clock(position), color = Color.White, fontSize = 13.sp)
                 Box(Modifier.weight(1f).height(48.dp), contentAlignment = Alignment.Center) {
                     if (seekable) {
-                        LinearProgressIndicator(progress = { (buffer.toFloat() / duration).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
-                            color = lavender, trackColor = Color.White.copy(.23f))
                         var pending by remember { mutableStateOf<Long?>(null) }
                         Slider(value = (position.toFloat() / duration).coerceIn(0f, 1f),
                             onValueChange = { pending = (it * duration).toLong(); scrub(pending) },
                             onValueChangeFinished = { pending?.let { player.seekTo(it) }; pending = null; scrub(null) },
                             modifier = Modifier.semantics { contentDescription = "Playback position" }
                                 .focusProperties { canFocus = !tv },
-                            colors = SliderDefaults.colors(inactiveTrackColor = Color.Transparent))
+                            track = {
+                                val played = (position.toFloat() / duration).coerceIn(0f, 1f)
+                                val loaded = (buffer.toFloat() / duration).coerceIn(played, 1f)
+                                val accent = pink
+                                val cached = lavender
+                                Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+                                    fun bar(end: Float, tint: Color) = drawLine(tint,
+                                        Offset(0f, center.y), Offset(size.width*end, center.y), size.height, StrokeCap.Round)
+                                    bar(1f, Color.White.copy(.24f))
+                                    bar(loaded, cached)
+                                    bar(played, accent)
+                                }
+                            },
+                            thumb = { Box(Modifier.size(14.dp).background(pink, CircleShape)) })
                     }
                 }
                 Text(clock(duration), color = Color.White, fontSize = 13.sp)

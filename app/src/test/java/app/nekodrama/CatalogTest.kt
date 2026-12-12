@@ -9,7 +9,7 @@ class CatalogTest {
         Direct.create("  Spring  ", url, genre, sub)
 
     @Test fun supportedFormats() {
-        for (ext in listOf("mp4", "MKV", "m3u8")) {
+        for (ext in listOf("mp4", "MKV", "m3u8", "mpd")) {
             val link = "https://example.org/movie.$ext?version=3"
             assertEquals(link, make(link).url)
         }

@@ -54,3 +54,8 @@ class Store(app: Application) : AndroidViewModel(app) {
     fun clear() { viewModelScope.launch { dao.clearProgress() } }
     override fun onCleared() { db.close() }
 }
+
+val bufferMode = intPreferencesKey("buffer")
+val captionColor = intPreferencesKey("caption_color")
+val captionPosition = intPreferencesKey("caption_position")
+val captionOutline = booleanPreferencesKey("caption_outline")

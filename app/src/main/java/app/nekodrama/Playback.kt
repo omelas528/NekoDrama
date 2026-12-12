@@ -27,6 +27,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.*
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.*
 import kotlinx.coroutines.delay
@@ -62,7 +65,7 @@ private fun Fullscreen(activity: Activity, tv: Boolean, landscape: Boolean) {
 }
 
 private fun buildPlayer(activity: Activity, item: Title, metrics: Metrics, resume: Boolean,
-    subtitles: Boolean, tv: Boolean): ExoPlayer {
+    subtitles: Boolean, tv: Boolean, prefs: Preferences): ExoPlayer {
     val media = MediaItem.Builder().setUri(secureUrl(item.url))
     if (item.subtitle.isNotEmpty()) {
         val uri = Uri.parse(secureUrl(item.subtitle))
@@ -71,7 +74,18 @@ private fun buildPlayer(activity: Activity, item: Title, metrics: Metrics, resum
             .setMimeType(mime).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()))
     }
     val source = OkHttpDataSource.Factory(network).setTransferListener(metrics)
-    return ExoPlayer.Builder(activity)
+    val renderers = DefaultRenderersFactory(activity).setEnableDecoderFallback(true)
+        .setMediaCodecSelector { mime, secure, tunnel ->
+            MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel)
+                .sortedByDescending { it.hardwareAccelerated }
+        }
+    return ExoPlayer.Builder(activity, renderers)
+        .apply {
+            bufferWindows[choice(prefs[bufferMode], bufferNames.size)]?.let { (min, max) ->
+                setLoadControl(DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(min, max, 1500, 3000).build())
+            }
+        }
         .setMediaSourceFactory(DefaultMediaSourceFactory(source))
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .setHandleAudioBecomingNoisy(true)
@@ -95,7 +109,7 @@ fun Playback(item: Title, resume: Boolean, subtitles: Boolean, tv: Boolean, pref
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     Fullscreen(activity, tv, prefs[autoLandscape] ?: true)
     val metrics = remember { Metrics() }
-    val player = remember { buildPlayer(activity, item, metrics, resume, subtitles, tv) }
+    val player = remember { buildPlayer(activity, item, metrics, resume, subtitles, tv, prefs) }
     val seek = interval(prefs[seekSeconds])
     var state by remember { mutableStateOf(Phase.Loading) }
     var visible by remember { mutableStateOf(true) }
@@ -242,9 +256,11 @@ fun Playback(item: Title, resume: Boolean, subtitles: Boolean, tv: Boolean, pref
                     subtitleView?.apply {
                         setApplyEmbeddedStyles(false)
                         setFractionalTextSize(.053f * captionScale(prefs[textScale]) / 100)
-                        setStyle(CaptionStyleCompat(NativeColor.WHITE,
+                        setBottomPaddingFraction(listOf(.08f, .16f, .24f)[choice(prefs[captionPosition], 3)])
+                        val color = listOf(NativeColor.WHITE, 0xfff9e2af.toInt(), 0xfff5c2e7.toInt(), 0xffa6e3a1.toInt())
+                        setStyle(CaptionStyleCompat(color[choice(prefs[captionColor], color.size)],
                             if (prefs[captionBox] != false) 0xb31e1e2e.toInt() else NativeColor.TRANSPARENT,
-                            NativeColor.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, NativeColor.BLACK, Typeface.DEFAULT))
+                            NativeColor.TRANSPARENT, if (prefs[captionOutline] != false) CaptionStyleCompat.EDGE_TYPE_OUTLINE else CaptionStyleCompat.EDGE_TYPE_NONE, NativeColor.BLACK, Typeface.DEFAULT))
                     }
                 }
             }, modifier = Modifier.fillMaxSize(), update = { view ->

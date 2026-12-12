@@ -182,7 +182,7 @@ private fun App(store: Store, television: Boolean) {
                         }
                         page == 4 -> {
                             Heading(Direct.label)
-                            Text("Add your own authorized MP4, MKV or HLS link. Links stay on this device.", color = quiet)
+                            Text("Add your own authorized MP4, MKV, HLS or DASH link. Links stay on this device.", color = quiet)
                             Action("＋  Add a stream", true) { adding = true }
                             Heading(Samples.label)
                             Text("Two Blender trailers and an adaptive Shaka Player demo.", color = quiet)
@@ -257,7 +257,7 @@ private fun AddForm(initial: String?, catalog: List<Title>, cancel: () -> Unit, 
     var error by remember { mutableStateOf("") }
     Heading("Add a stream")
     OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Title") }, singleLine = true)
-    OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("HTTPS video · MP4, MKV, M3U8") }, singleLine = true)
+    OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("HTTPS video · MP4, MKV, M3U8, MPD") }, singleLine = true)
     OutlinedTextField(sub, { sub = it }, Modifier.fillMaxWidth(), label = { Text("Optional HTTPS captions · VTT, SRT") }, singleLine = true)
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         genres.forEach { Action(it, it == genre) { genre = it } }

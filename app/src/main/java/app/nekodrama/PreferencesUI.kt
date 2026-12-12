@@ -37,7 +37,12 @@ private fun Option(label: String, value: Boolean, change: (Boolean) -> Unit) {
 @Composable
 fun Settings(prefs: Preferences, tv: Boolean, store: Store) {
     var prompt by remember { mutableStateOf(false) }
+    @Composable fun Cycle(label: String, key: Preferences.Key<Int>, options: List<String>) {
+        val index = choice(prefs[key], options.size)
+        Action("$label   ·   ${options[index]}", true) { store.number(key, (index + 1) % options.size) }
+    }
     Group("Playback") {
+        Cycle("Buffer", bufferMode, bufferNames)
         Option("Resume playback", prefs[autoResume] ?: true) { store.toggle(autoResume, it) }
         Option("Landscape on phones", prefs[autoLandscape] ?: true) { store.toggle(autoLandscape, it) }
         val seek = interval(prefs[seekSeconds])
@@ -46,6 +51,9 @@ fun Settings(prefs: Preferences, tv: Boolean, store: Store) {
         }
     }
     Group("Subtitles") {
+        Cycle("Colour", captionColor, captionColors)
+        Cycle("Position", captionPosition, captionPositions)
+        Option("Outline", prefs[captionOutline] ?: true) { store.toggle(captionOutline, it) }
         Option("Prefer English captions", prefs[captions] ?: true) { store.toggle(captions, it) }
         Option("Dark background", prefs[captionBox] ?: true) { store.toggle(captionBox, it) }
         val size = captionScale(prefs[textScale])
@@ -57,7 +65,7 @@ fun Settings(prefs: Preferences, tv: Boolean, store: Store) {
         Option("TV layout", tv) { store.toggle(tvMode, it) }
         Action("Clear progress", true) { prompt = true }
     }
-    Text("NekoDrama  ·  0.1.1", color = quiet)
+    Text("NekoDrama  ·  0.2.0", color = quiet)
     if (prompt) AlertDialog(onDismissRequest = { prompt = false }, containerColor = panel,
         title = { Text("Clear viewing progress?") },
         text = { Text("All resume points will be removed. Your saved titles will stay in the library.") },

@@ -10,8 +10,8 @@ android {
         applicationId 'app.nekodrama'
         minSdk 23
         targetSdk 35
-        versionCode 3
-        versionName '0.1.1'
+        versionCode 4
+        versionName '0.2.0'
     }
     buildFeatures { compose true }
     compileOptions {
@@ -32,8 +32,11 @@ dependencies {
     implementation 'androidx.datastore:datastore-preferences:1.1.1'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
-    ['exoplayer','exoplayer-hls','ui','datasource-okhttp'].each {
+    ['exoplayer','exoplayer-hls','exoplayer-dash','ui','datasource-okhttp'].each {
         implementation "androidx.media3:media3-$it:1.5.1"
     }
+    implementation 'io.coil-kt:coil-compose:2.7.0'
+    testImplementation 'org.json:json:20240303'
+    testImplementation 'org.xerial:sqlite-jdbc:3.41.2.2'
     testImplementation 'junit:junit:4.13.2'
 }
