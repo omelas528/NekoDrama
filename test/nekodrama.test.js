@@ -20,12 +20,12 @@ const {
 
 test('manifest follows the Nuvio scraper contract and keeps the smoke test opt-in', () => {
   assert.equal(manifest.name, 'NekoDrama');
-  assert.equal(manifest.version, '0.3.0');
+  assert.equal(manifest.version, '0.4.0');
   assert.equal(manifest.description, 'Asian dramas, without the drama.');
   assert.equal(manifest.scrapers.length, 1);
 
   const [scraper] = manifest.scrapers;
-  assert.equal(scraper.version, '0.3.0');
+  assert.equal(scraper.version, '0.4.0');
   assert.equal(scraper.filename, 'providers/nekodrama.js');
   assert.deepEqual(scraper.supportedTypes, ['movie']);
   assert.equal(scraper.enabled, false);

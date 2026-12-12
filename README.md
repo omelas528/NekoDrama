@@ -2,7 +2,18 @@
 
 Asian dramas, without the drama.
 
-## v0.3.0 metadata and matching
+## v0.4.0 provider integration status
+
+The v0.4.0 review could not verify a publicly documented, authorized
+direct-playback API for the requested Asian drama and BL services in this
+research environment. DNS restrictions prevented access to official provider
+documentation, so this is not a conclusion that compatible APIs do not exist.
+No provider has been added; watch-page/app links are not treated as media
+streams. See the [provider compatibility report](PROVIDER_COMPATIBILITY.md)
+for service-by-service findings, format/authentication uncertainties, runtime
+evidence, and the host changes needed to safely support TMDB v3 credentials.
+
+## Metadata and matching
 
 The bundled scraper now resolves movie or TV metadata from a TMDB ID: localized
 and original titles, alternative titles, original language, release year,
@@ -32,28 +43,6 @@ season and episode, including season-zero specials. URL checks reject
 non-HTTP(S), malformed and credential-bearing URLs; subtitle URLs and language
 labels are checked before English-first sorting. Resolution/quality labels
 are normalized and equivalent stream URLs are deduplicated.
-
-## Authorized provider status
-
-No real drama or BL provider is enabled. In this environment the official
-provider documentation sites were unreachable through DNS, so direct-playback
-permissions and API contracts could not be verified. No private endpoints
-were reverse-engineered or used.
-
-| Service | Direct third-party playback API verified? | v0.3.0 status |
-| --- | --- | --- |
-| GMMTV | No; official integration documentation was not reachable for verification. | Not implemented |
-| Viki | No; official integration documentation was not reachable for verification. | Not implemented |
-| GagaOOLala | No; official integration documentation was not reachable for verification. | Not implemented |
-| iQIYI | No; official integration documentation was not reachable for verification. | Not implemented |
-| WeTV | No; official integration documentation was not reachable for verification. | Not implemented |
-| Official distributor channels | No specific channel with explicit direct-playback permission was verified. | Not implemented |
-
-An official watch-page or app link is not treated as a direct media stream.
-The Nuvio/Arc scraper contract returns media URLs; this repository has no
-verified adapter for provider sign-in, subscriptions, DRM, or app deep links.
-Only documented, authorized direct playback should be added in a future
-provider.
 
 ## Runtime limitations
 

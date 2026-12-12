@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0
+
+- Added a provider compatibility report covering GMMTV, Viki, GagaOOLala,
+  iQIYI, WeTV and official distributor channels.
+- Confirmed the inspected plugin runtime passes only TMDB ID, media type,
+  season and episode; it does not supply resolved metadata.
+- Documented that Arc logs fetch URLs and that sending its injected v3 TMDB
+  key in a URL would expose it. The plugin continues to avoid that unsafe path.
+- Documented a host-side metadata bridge or fetch-log redaction as the secure
+  path forward. No provider was added because DNS restrictions prevented
+  verification of authorized direct playback; this does not conclude that
+  compatible APIs do not exist.
+- Preserved the existing code path and offline tests; live metadata and device
+  playback tests remain deferred.
+
 ## 0.3.0
 
 - Added TMDB-ID metadata resolution for movie/TV titles, original titles,
@@ -9,8 +24,8 @@
   original language and country overlap.
 - Added credential-free HTTP(S) URL validation and subtitle URL/language checks.
 - Audited the Arc runtime's fetch, logging and timeout behavior. No service
-  provider was enabled because official direct-playback interfaces and
-  permissions could not be verified in this environment.
+  provider was enabled because DNS restrictions prevented verification of
+  official direct-playback interfaces and permissions in this environment.
 - Added offline metadata, multilingual-alias, remake, URL and episode tests.
 - Live TMDB and device playback tests remain deferred.
 
