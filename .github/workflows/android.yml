@@ -19,17 +19,22 @@ jobs:
           java-version: '17'
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0"'
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew testDebugUnitTest assembleDebug
+      - run: ./gradlew testMobileDebugUnitTest testTvDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: NekoDrama-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: NekoDrama-mobile
+          path: app/build/outputs/apk/mobile/debug/app-mobile-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NekoDrama-tv
+          path: app/build/outputs/apk/tv/debug/app-tv-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: unit-test-reports
-          path: app/build/reports/tests/testDebugUnitTest/
+          path: app/build/reports/tests/test*DebugUnitTest/
 
   layouts:
     if: github.event_name == 'push' && github.ref == 'refs/heads/android-app'
@@ -41,8 +46,10 @@ jobs:
       matrix:
         include:
           - form: phone
+            flavor: mobile
             image: system-images;android-35;google_apis;x86_64
           - form: tv
+            flavor: tv
             image: system-images;android-34;android-tv;x86
     steps:
       - uses: actions/checkout@v4
@@ -54,11 +61,12 @@ jobs:
           java-version: '17'
       - uses: actions/download-artifact@v4
         with:
-          name: NekoDrama-debug
+          name: NekoDrama-${{ matrix.flavor }}
           path: apk
       - name: Verify navigation and local library
         env:
           IMAGE: ${{ matrix.image }}
+          FLAVOR: ${{ matrix.flavor }}
           FORM: ${{ matrix.form }}
         run: bash ci/layout-smoke.sh
       - uses: actions/upload-artifact@v4

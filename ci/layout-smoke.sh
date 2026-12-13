@@ -53,7 +53,7 @@ adb shell wm dismiss-keyguard || true
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
-adb install -r apk/app-debug.apk
+adb install -r "apk/app-$FLAVOR-debug.apk"
 if [[ "$FORM" == phone ]]; then
   ffmpeg -loglevel error -f lavfi -i color=c=purple:s=320x180:r=12 -t 60 -c:v libx264 -pix_fmt yuv420p fixture.mp4
 fi
@@ -109,6 +109,14 @@ if [[ "$FORM" == phone ]]; then
   tap_label filters Profile
   capture profile "Choose picture"
   tap_label profile Settings
+  capture settings Extensions
+  tap_label settings Appearance
+  capture appearance Palette
+  tap_label appearance "‹"
+  capture settings Extensions
+  tap_label settings Subtitles
+  capture subtitles "Prefer English captions"
+  tap_label subtitles "‹"
   capture settings Extensions
   tap_label settings Extensions
   capture extensions "Personal streams"
