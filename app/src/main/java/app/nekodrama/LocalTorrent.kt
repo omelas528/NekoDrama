@@ -114,9 +114,14 @@ class PieceSource(private val context:Context,private val local:LocalTorrent): B
         val fd=context.contentResolver.openFileDescriptor(local.uri,"r") ?: throw IOException()
         val stream=android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)
         input=stream
-        val source=stream.channel
-        if(source.size()!=local.file.length || spec.position>source.size()) throw IOException("Size mismatch")
-        channel=source
+        try {
+            val source = stream.channel
+            if (source.size() != local.file.length || spec.position > source.size()) throw IOException("Size mismatch")
+            channel = source
+        } catch (failure: Exception) {
+            close()
+            throw failure
+        }
         position=spec.position
         remaining=local.file.length-position
         if(spec.length!=C.LENGTH_UNSET.toLong()) remaining=minOf(remaining,spec.length)

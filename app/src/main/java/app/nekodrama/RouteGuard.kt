@@ -18,10 +18,11 @@ data class RouteIdentity(val handle: Long, val iface: String, val vpn: Boolean, 
     val addresses: Set<String>, val dns: Set<String>, val routes: Set<String>)
 
 fun permitted(path: PathType, actual: RouteIdentity?, unmetered: Boolean): Boolean =
-    actual != null && actual.iface.isNotBlank() && (!unmetered || actual.unmetered) &&
+    actual != null && actual.iface.isNotBlank() &&
+        actual.addresses.isNotEmpty() && actual.routes.isNotEmpty() && (!unmetered || actual.unmetered) &&
         when (path) {
             PathType.Default -> true
-            PathType.VPN -> actual.vpn
+            PathType.VPN -> actual.vpn && actual.dns.isNotEmpty()
             PathType.Direct -> !actual.vpn
         }
 

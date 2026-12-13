@@ -65,9 +65,9 @@ private fun Fullscreen(activity: Activity, tv: Boolean, landscape: Boolean) {
 }
 
 private fun buildPlayer(activity: Activity, item: Title, metrics: Metrics, resume: Boolean,
-    subtitles: Boolean, tv: Boolean, prefs: Preferences, hosts: Set<String>?): ExoPlayer {
-    val local = downloadable(item) && activity.offline(item).isFile
-    val media = MediaItem.Builder().setUri(if (local) Uri.fromFile(activity.offline(item)) else Uri.parse(secureUrl(item.url)))
+    subtitles: Boolean, tv: Boolean, prefs: Preferences, hosts: Set<String>?, verified: LocalTorrent?): ExoPlayer {
+    val local = verified == null && downloadable(item) && activity.offline(item).isFile
+    val media = MediaItem.Builder().setUri(verified?.uri ?: if (local) Uri.fromFile(activity.offline(item)) else Uri.parse(secureUrl(item.url)))
     if (item.subtitle.isNotEmpty()) {
         val uri = if (local) Uri.fromFile(activity.caption(item)) else Uri.parse(secureUrl(item.subtitle))
         val mime = if (Uri.parse(item.subtitle).path.orEmpty().endsWith(".srt", true)) MimeTypes.APPLICATION_SUBRIP else MimeTypes.TEXT_VTT
@@ -78,7 +78,7 @@ private fun buildPlayer(activity: Activity, item: Title, metrics: Metrics, resum
     val upstream = if (restricted) mediaClient(hosts.orEmpty()) else network
     val personal = item.category in genres
     val gatewayMode = personal && prefs[gateway] == true
-    val bound = !local && requiresBinding(prefs[vpnOnly]==true,personal,prefs[gateway]==true)
+    val bound = verified == null && !local && requiresBinding(prefs[vpnOnly]==true,personal,prefs[gateway]==true)
     val client = if (bound) boundClient(upstream,activity,gatewayMode && prefs[wifiOnly]!=false,restricted) else upstream
     val source = OkHttpDataSource.Factory(client).setTransferListener(metrics)
     val renderers = DefaultRenderersFactory(activity).setEnableDecoderFallback(true)
@@ -93,7 +93,11 @@ private fun buildPlayer(activity: Activity, item: Title, metrics: Metrics, resum
                     .setBufferDurationsMs(min, max, 1500, 3000).build())
             }
         }
-        .setMediaSourceFactory(DefaultMediaSourceFactory(if (local) androidx.media3.datasource.FileDataSource.Factory() else source))
+        .setMediaSourceFactory(DefaultMediaSourceFactory(when {
+            verified != null -> androidx.media3.datasource.DataSource.Factory { PieceSource(activity, verified) }
+            local -> androidx.media3.datasource.FileDataSource.Factory()
+            else -> source
+        }))
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .setHandleAudioBecomingNoisy(true)
         .build().apply {
@@ -112,12 +116,12 @@ private fun Player.phaseNow() = phase(playerError != null, playbackState == Play
 
 @Composable
 fun Playback(item: Title, resume: Boolean, subtitles: Boolean, tv: Boolean, prefs: Preferences,
-    hosts: Set<String>?, nextEpisode: (() -> Unit)?, save: (Title) -> Unit, exit: () -> Unit) {
+    hosts: Set<String>?, nextEpisode: (() -> Unit)?, save: (Title) -> Unit, verified: LocalTorrent? = null, exit: () -> Unit) {
     val activity = LocalContext.current as Activity
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     Fullscreen(activity, tv, prefs[autoLandscape] ?: true)
     val metrics = remember { Metrics() }
-    val player = remember { buildPlayer(activity, item, metrics, resume, subtitles, tv, prefs, hosts) }
+    val player = remember { buildPlayer(activity, item, metrics, resume, subtitles, tv, prefs, hosts, verified) }
     val seek = interval(prefs[seekSeconds])
     var state by remember { mutableStateOf(Phase.Loading) }
     var visible by remember { mutableStateOf(true) }
@@ -181,6 +185,7 @@ fun Playback(item: Title, resume: Boolean, subtitles: Boolean, tv: Boolean, pref
             lifecycle.removeObserver(observer)
             player.removeListener(listener)
             player.release()
+            verified?.pieces?.clear()
         }
     }
     LaunchedEffect(player) {

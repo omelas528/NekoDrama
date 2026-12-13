@@ -7,7 +7,7 @@ import org.junit.Test
 class GuardTest {
     private val vpn = RouteIdentity(42,"tun0",true,true,setOf("10.0.0.1","fd00::1"),setOf("10.0.0.2"),setOf("::/0","0.0.0.0/0"))
     @Test fun lossIsTerminal() {
-        for (change in listOf(null,vpn.copy(handle=43),vpn.copy(iface="tun1"),vpn.copy(unmetered=false),
+        for (change in listOf(null,vpn.copy(dns=emptySet()),vpn.copy(routes=emptySet()),vpn.copy(addresses=emptySet()),vpn.copy(handle=43),vpn.copy(iface="tun1"),vpn.copy(unmetered=false),
             vpn.copy(vpn=false),vpn.copy(dns=setOf("1.1.1.1")),vpn.copy(addresses=setOf("fd00::2")),
             vpn.copy(routes=setOf("::/0")),vpn.copy(routes=setOf("0.0.0.0/0")))) {
             val g=RouteLatch(vpn,PathType.VPN,true)

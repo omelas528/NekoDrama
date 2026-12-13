@@ -116,7 +116,7 @@ fun Discover(seeds: List<Drama>, active: List<Pack>, raw: String?, store: Store,
     if (query.isBlank()) {
         val selection = applied.select(pool, entries)
         if (selection.isEmpty()) Text("No matching shows. Reset filters or enable a matching provider.")
-        PosterRow("Discover  ·  ${selection.size}", selection, choose)
+        PosterGrid("Discover  ·  ${selection.size}", selection, choose)
         Credit()
     } else SearchMaze(query, seeds, applied, entries, choose)
 }

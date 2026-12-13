@@ -72,7 +72,14 @@ class Downloads(private val context: Context, private val scope: CoroutineScope)
     init {
         context.noBackupFilesDir.listFiles()?.filter { it.name.endsWith(".neko-part") }?.forEach { it.delete() }
     }
-    fun cancel() { job?.cancel() }
+    @Volatile private var activeCall: okhttp3.Call? = null
+    var paused by mutableStateOf(false)
+        private set
+    fun cancel() {
+        job?.cancel()
+        activeCall?.cancel()
+    }
+    fun togglePause() { paused = !paused }
     fun remove(item: Title) {
         if (current == item.url) return
         context.offline(item).delete()
@@ -94,6 +101,8 @@ class Downloads(private val context: Context, private val scope: CoroutineScope)
             catch (_: Exception) { status = "Download failed. Check VPN settings, free space and the direct HTTPS link." }
             finally {
                 if (!context.offline(item).exists()) context.caption(item).delete()
+                paused = false
+                activeCall = null
                 current = null
                 revision++
             }
@@ -109,6 +118,7 @@ class Downloads(private val context: Context, private val scope: CoroutineScope)
             else -> client
         }
         val call = route.newCall(Request.Builder().url(address).build())
+        activeCall = call
         val part = File(target.path + ".neko-part")
         try {
             call.execute().use { response ->
@@ -123,6 +133,7 @@ class Downloads(private val context: Context, private val scope: CoroutineScope)
                 part.outputStream().use { output ->
                     while (true) {
                         currentCoroutineContext().ensureActive()
+                        while (paused) delay(100)
                         val n = input.read(buf)
                         if (n == -1) break
                         total += n
@@ -159,7 +170,11 @@ fun DownloadButton(item: Title, downloads: Downloads, prefs: Preferences) {
         ready -> Action(if (confirm) "Confirm delete download" else "Delete offline copy") {
             if (confirm) { downloads.remove(item); confirm = false } else confirm = true
         }
-        downloads.current == item.url -> Action("Cancel download") { downloads.cancel() }
+        downloads.current == item.url -> {
+            Action(if (downloads.paused) "Resume transfer" else "Pause transfer") { downloads.togglePause() }
+            Action("Cancel download") { downloads.cancel() }
+            if (downloads.paused) Text("Paused in memory. If the connection closes, restart the download.")
+        }
         downloads.current == null -> Action(if (confirm) "I have permission · Download" else "Download for offline viewing") {
             if (confirm) { downloads.start(item,prefs); confirm = false } else confirm = true
         }

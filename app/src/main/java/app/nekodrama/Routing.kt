@@ -47,7 +47,7 @@ fun RoutingOptions(prefs: Preferences, store: Store) {
     }
     if (status.isNotEmpty()) Text(status)
     Heading("Torrent gateway")
-    Text("For authorised personal HTTPS streams served by an external torrent client. The gateway manages peers, seeding and its own VPN. This app does not open magnets or .torrent files.",color=quiet)
+    Text("For authorised personal HTTPS streams served by an external torrent client. The gateway manages peers, seeding and its own VPN. Offline inspection is available in Extensions on Android 8 and later.",color=quiet)
     Option("Gateway mode for personal links",prefs[gateway]==true) { store.toggle(gateway,it) }
     if (prefs[gateway]==true) {
         Text("Requires a VPN for personal streams and downloads.",color=pink)

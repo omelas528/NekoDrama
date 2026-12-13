@@ -72,16 +72,42 @@ fun PosterRow(name: String, shows: List<Drama>, select: (Drama) -> Unit) {
     Heading(name)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(shows, key = { it.id }) { show ->
-            var focus by remember { mutableStateOf(false) }
-            val tv = LocalTV.current
-            Column(Modifier.width(if (tv) 136.dp else 114.dp)
-                .onFocusChanged { focus = it.isFocused }.clickable { select(show) }) {
-                Art(show, false, Modifier.fillMaxWidth().aspectRatio(2f / 3f)
-                    .border(3.dp, if (focus) pink else Color.Transparent, RoundedCornerShape(14.dp)))
-                Text(show.title, Modifier.padding(top = 7.dp), fontSize = if (tv) 16.sp else 14.sp, lineHeight = 19.sp,
-                    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                Text(show.info, color = quiet, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Poster(show, Modifier.width(if (LocalTV.current) 136.dp else 114.dp), select)
+        }
+    }
+}
+
+@Composable
+private fun Poster(show: Drama, modifier: Modifier, select: (Drama) -> Unit) {
+    var focus by remember { mutableStateOf(false) }
+    val tv = LocalTV.current
+    Column(modifier
+        .onFocusChanged { focus = it.isFocused }.clickable { select(show) }) {
+        Art(show, false, Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+            .border(3.dp, if (focus) pink else Color.Transparent, RoundedCornerShape(14.dp)))
+        Text(show.title, Modifier.padding(top = 7.dp), fontSize = if (tv) 16.sp else 14.sp, lineHeight = 19.sp,
+            minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+        Text(show.info, color = quiet, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+fun PosterGrid(name: String, shows: List<Drama>, select: (Drama) -> Unit) {
+    Heading(name)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = 12.dp
+        val minimum = if (LocalTV.current) 132.dp else 104.dp
+        val count = ((maxWidth + gap) / (minimum + gap)).toInt().coerceIn(1, 8)
+        val size = count * 3
+        var pages by remember(shows, count) { mutableIntStateOf(1) }
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            shows.take(size * pages).chunked(count).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    row.forEach { show -> key(show.id) { Poster(show, Modifier.weight(1f), select) } }
+                    repeat(count - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
+            if (shows.size > size * pages) Action("Show more") { pages++ }
         }
     }
 }
@@ -113,7 +139,7 @@ fun SearchMaze(query: String, seeds: List<Drama>, filters: Filters, entries: Lis
         else -> {
             val matches = filters.select(results.orEmpty(), entries)
             if (matches.isEmpty()) Text("No results with these filters.")
-            else PosterRow("Results · ${matches.size}", matches, select)
+            else PosterGrid("Results · ${matches.size}", matches, select)
         }
     }
     Credit()

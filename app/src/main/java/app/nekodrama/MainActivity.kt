@@ -111,6 +111,13 @@ private fun App(store: Store) {
             else -> navigate(0)
         }
     }
+    var localPlayback by remember { mutableStateOf<LocalTorrent?>(null) }
+    localPlayback?.let { media ->
+        MaterialTheme(colorScheme = palette) {
+            Playback(media.title, false, subs, tv, prefs, null, null, {}, media) { localPlayback = null }
+        }
+        return
+    }
     playing?.let {
         val title = it
         val hosts = active.find { pack -> title.category == SIGNED + pack.id }?.hosts
@@ -237,7 +244,7 @@ private fun App(store: Store) {
                             else if (saved.isNotEmpty()) Shelf("Saved", saved, open)
                             history()
                             val finished = catalog.filter { it.watched && it.category != SAMPLE }
-                            if (finished.isNotEmpty()) Shelf("Watched", finished, open)
+                            if (finished.isNotEmpty()) Shelf("Completed", finished, open)
                             Action("＋  Add a stream", true) { adding = true }
                         }
                         page == 3 -> Profile(store, prefs) { navigate(5) }
@@ -249,6 +256,7 @@ private fun App(store: Store) {
                             }
                             catalog.find { it.url == downloads.current }?.let { DownloadButton(it, downloads, prefs) }
                             if (offline.isEmpty()) Text("Open a personal MP4 or MKV stream to download it here.", color = quiet)
+                            if (offline.isNotEmpty()) Text("Video storage · ${offline.sumOf { context.offline(it).length() } / 1048576} MiB")
                             offline.forEach { item ->
                                 Heading(item.name)
                                 Text("${context.offline(item).length()/1048576} MiB · Offline", color = quiet)
@@ -261,6 +269,9 @@ private fun App(store: Store) {
                             Heading("Personal streams")
                             Text("Add your own authorized MP4, MKV, HLS or DASH link. Links stay on this device.", color = quiet)
                             Action("＋  Add a stream", true) { adding = true }
+                            DiagnosticCard("Verify local torrent media") {
+                                TorrentImport(prefs, store) { localPlayback = it }
+                            }
                             ExtensionManager(store, installed, verified, rows, open)
                         }
                         else -> {
