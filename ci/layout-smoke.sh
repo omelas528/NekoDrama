@@ -3,18 +3,33 @@ set -euo pipefail
 mkdir -p layout
 tools="$ANDROID_HOME/cmdline-tools/latest/bin"
 export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$tools:$PATH"
-sdkmanager "platform-tools" "emulator" "$IMAGE"
+timeout 240 sdkmanager "platform-tools" "emulator" "$IMAGE" </dev/null
 echo no | avdmanager create avd -n neko -k "$IMAGE" --force
 # This job runs on a disposable GitHub-hosted Ubuntu VM.
 if [[ ! -w /dev/kvm ]]; then
   if ! command -v setfacl >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y acl; fi
   sudo setfacl -m "u:$USER:rw" /dev/kvm
 fi
-emulator -avd neko -no-window -gpu swiftshader_indirect -no-audio -no-snapshot -no-boot-anim -camera-back none -camera-front none >layout/emulator.log 2>&1 &
+adb start-server
+emulator -version
+emulator -accel-check
+emulator -avd neko -no-window -gpu swiftshader -no-audio -no-snapshot -no-boot-anim -camera-back none -camera-front none >layout/emulator.log 2>&1 &
 pid=$!
-trap 'adb logcat -d -b crash > layout/crashes.txt || true; kill "$pid" || true' EXIT
-timeout 240 adb wait-for-device
-timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+cleanup() {
+  timeout 8 adb logcat -d -b crash > layout/crashes.txt || true
+  tail -50 layout/emulator.log
+  tail -40 layout/crashes.txt
+  kill "$pid" || true
+}
+trap cleanup EXIT
+deadline=$((SECONDS+210))
+until timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do
+  kill -0 "$pid" || exit 1
+  if ((SECONDS >= deadline)); then echo "Emulator failed to boot"; exit 1; fi
+  sleep 3
+done
+echo "Android booted"
+adb devices
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
 adb shell settings put global window_animation_scale 0
@@ -26,7 +41,7 @@ capture() {
   local file="$1" label="$2"
   for attempt in {1..8}; do
     sleep 2
-    adb shell uiautomator dump /sdcard/layout.xml >/dev/null || continue
+    timeout 12 adb shell uiautomator dump /sdcard/layout.xml >/dev/null || continue
     adb exec-out cat /sdcard/layout.xml >"layout/$file.xml"
     adb exec-out screencap -p >"layout/$file.png"
     if grep -q "$label" "layout/$file.xml"; then return 0; fi
