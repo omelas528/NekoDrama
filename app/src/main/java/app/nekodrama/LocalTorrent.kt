@@ -51,10 +51,12 @@ fun TorrentImport(prefs:Preferences,store:Store,play:(LocalTorrent)->Unit) {
     var selected by remember { mutableStateOf<VideoEntry?>(null) }
     var message by remember { mutableStateOf("") }
     val cap=prefs[cacheBudget] ?: 128
+    var inspection by remember { mutableStateOf<Job?>(null) }
     fun inspect(block:suspend ()->String) {
+        inspection?.cancel()
         message="Reading metadata…"
-        scope.launch {
-            try { message=withContext(Dispatchers.IO) { block() } }
+        inspection = scope.launch {
+            try { message = block() }
             catch (e:CancellationException) { throw e }
             catch (_:LinkageError) { message="Native parser unavailable for this device." }
             catch (_:Exception) { message="Invalid, oversized or mismatched metadata." }
@@ -65,8 +67,10 @@ fun TorrentImport(prefs:Preferences,store:Store,play:(LocalTorrent)->Unit) {
             entries=emptyList()
             val hash=expected
             inspect {
-                val bytes=requireNotNull(context.contentResolver.openInputStream(uri)).use { it.metadata() }
-                val results=TorrentParser.read(bytes,hash)
+                val results = withContext(Dispatchers.IO) {
+                    val bytes = requireNotNull(context.contentResolver.openInputStream(uri)).use { it.metadata() }
+                    TorrentParser.read(bytes, hash)
+                }
                 entries=results
                 "${results.size} video files · metadata only"
             }
@@ -80,12 +84,12 @@ fun TorrentImport(prefs:Preferences,store:Store,play:(LocalTorrent)->Unit) {
             else play(LocalTorrent(uri,VerifiedPieces(entry,budget)))
         }
     }
-    OutlinedTextField(magnet,{ magnet=it.trim().take(8192); expected=null; entries=emptyList() },
+    OutlinedTextField(magnet,{ inspection?.cancel(); message=""; magnet=it.trim().take(8192); expected=null; entries=emptyList() },
         Modifier.fillMaxWidth(),label={Text("Magnet · local inspection")},singleLine=true,
         visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation())
     if(magnet.isNotEmpty()) Action("Inspect magnet") {
         val link=magnet
-        inspect { expected=TorrentParser.magnet(link); "Hash accepted. Select the matching .torrent file for metadata." }
+        inspect { expected=withContext(Dispatchers.IO) { TorrentParser.magnet(link) }; "Hash accepted. Select the matching .torrent file for metadata." }
     }
     if(magnet.isEmpty() || expected!=null) Action("Open local .torrent") {
         runCatching { picker.launch("*/*") }.onFailure { message="Install a local file picker." }

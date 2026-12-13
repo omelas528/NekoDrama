@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PersonalTest {
+    @Test fun protectedDownloadNeverSelectsDefaultRoute() {
+        val prefs = androidx.datastore.preferences.core.mutablePreferencesOf()
+        assertNull(downloadPath(prefs))
+        prefs[onlyUnmetered] = 1
+        assertEquals(PathType.Default, downloadPath(prefs))
+        prefs[gateway] = true
+        assertEquals(PathType.VPN, downloadPath(prefs))
+        prefs[gateway] = false
+        prefs[vpnOnly] = true
+        assertEquals(PathType.VPN, downloadPath(prefs))
+    }
     @Test fun personalDownloadsOnly() {
         val movie = Title("https://example.org/film.MKV?token=x", "Film", "GL")
         assertTrue(downloadable(movie))

@@ -120,7 +120,8 @@ fun Diagnostics(store: Store) {
     val context = LocalContext.current
     val records by store.installed.collectAsStateWithLifecycle(initialValue = emptyList())
     val repos by store.repositories.collectAsStateWithLifecycle(initialValue = emptyList())
-    val prefs by store.options.collectAsStateWithLifecycle(initialValue=androidx.datastore.preferences.core.emptyPreferences())
+    val loaded by store.options.collectAsStateWithLifecycle(initialValue = null)
+    val prefs = loaded ?: return
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<Job?>(null) }
     var busy by remember { mutableStateOf(false) }

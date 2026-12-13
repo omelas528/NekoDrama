@@ -64,6 +64,12 @@ fun Context.offline(item: Title) = File(noBackupFilesDir,
     item.url.encodeUtf8().sha256().hex() + "." + item.url.substringBefore('?').substringAfterLast('.').lowercase().takeIf { it in listOf("mp4","mkv") })
 fun Context.caption(item: Title) = File(offline(item).path + ".caption")
 
+fun downloadPath(prefs: Preferences): PathType? = when {
+    prefs[vpnOnly] == true || prefs[gateway] == true -> PathType.VPN
+    prefs[onlyUnmetered] == 1 -> PathType.Default
+    else -> null
+}
+
 class Downloads(private val context: Context, private val scope: CoroutineScope) {
     var current by mutableStateOf<String?>(null)
     var status by mutableStateOf("")
@@ -93,8 +99,13 @@ class Downloads(private val context: Context, private val scope: CoroutineScope)
         job = scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    if (item.subtitle.isNotBlank()) fetch(item.subtitle, context.caption(item), true, prefs)
-                    fetch(item.url, context.offline(item), false, prefs)
+                    // The subtitle and video share a single route snapshot and terminal latch.
+                    val guard = downloadPath(prefs)?.let {
+                        RouteGuard(context, it, prefs[onlyUnmetered] == 1 ||
+                            (prefs[gateway] == true && prefs[wifiOnly] != false))
+                    }
+                    if (item.subtitle.isNotBlank()) fetch(item.subtitle, context.caption(item), true, guard)
+                    fetch(item.url, context.offline(item), false, guard)
                 }
                 status = "Available offline"
             } catch (e: CancellationException) { status = "Cancelled"; throw e }
@@ -108,19 +119,15 @@ class Downloads(private val context: Context, private val scope: CoroutineScope)
             }
         }
     }
-    private suspend fun fetch(url: String, target: File, sub: Boolean, prefs: Preferences) {
+    private suspend fun fetch(url: String, target: File, sub: Boolean, guard: RouteGuard?) {
         val address = publicUrl(url)
         val client = mediaClient(setOf(address.host))
-        val route = when {
-            prefs[vpnOnly]==true || prefs[gateway]==true ->
-                boundClient(client,context,prefs[onlyUnmetered]==1 || prefs[gateway]==true && prefs[wifiOnly]!=false,true)
-            prefs[onlyUnmetered]==1 -> RouteGuard(context,PathType.Default,true).client(client,true)
-            else -> client
-        }
+        val route = guard?.client(client, true) ?: client
         val call = route.newCall(Request.Builder().url(address).build())
         activeCall = call
         val part = File(target.path + ".neko-part")
         try {
+            currentCoroutineContext().ensureActive()
             call.execute().use { response ->
                 require(response.code == 200)
                 val body = requireNotNull(response.body)
@@ -133,7 +140,10 @@ class Downloads(private val context: Context, private val scope: CoroutineScope)
                 part.outputStream().use { output ->
                     while (true) {
                         currentCoroutineContext().ensureActive()
-                        while (paused) delay(100)
+                        while (paused) {
+                            check(!call.isCanceled())
+                            delay(100)
+                        }
                         val n = input.read(buf)
                         if (n == -1) break
                         total += n
