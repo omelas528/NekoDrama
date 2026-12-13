@@ -38,10 +38,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(state)
         enableEdgeToEdge()
         setContent {
-            val settings by store.options.collectAsStateWithLifecycle(initialValue = emptyPreferences())
+            val loaded by store.options.collectAsStateWithLifecycle(initialValue = null)
+            val settings = loaded ?: return@setContent
             MaterialTheme(colorScheme = remember(settings) { appearance(settings) }) {
                 Surface(Modifier.fillMaxSize(), color = base, contentColor = ink) {
-                    App(store)
+                    App(store, settings)
                 }
             }
         }
@@ -52,9 +53,7 @@ internal val tabs = listOf("Home","Search","Library","Profile")
 internal val icons = listOf(Icons.Default.Home, Icons.Default.Search, Icons.Default.Favorite, Icons.Default.Person)
 
 @Composable
-private fun App(store: Store) {
-    val loaded by store.options.collectAsStateWithLifecycle(initialValue = null)
-    val prefs = loaded ?: return
+private fun App(store: Store, prefs: androidx.datastore.preferences.core.Preferences) {
     val rows by store.rows.collectAsStateWithLifecycle(initialValue = emptyList())
     val context = LocalContext.current
     val seeds by produceState<List<Drama>>(emptyList()) {
@@ -130,7 +129,7 @@ private fun App(store: Store) {
     var localPlayback by remember { mutableStateOf<LocalTorrent?>(null) }
     localPlayback?.let { media ->
         MaterialTheme(colorScheme = palette) {
-            Playback(media.title, false, subs, tv, prefs, null, null, {}, media) { localPlayback = null }
+            Playback(store, media.title, false, subs, tv, prefs, null, null, {}, media) { localPlayback = null }
         }
         return
     }
@@ -158,7 +157,7 @@ private fun App(store: Store) {
                 }, confirmButton = { Action("Cancel") { selectSource=false } })
 
             key(title.url) {
-                Playback(title, resume || forceResume, subs, tv, prefs, hosts,
+                Playback(store, title, resume || forceResume, subs, tv, prefs, hosts,
                     next?.let { episode -> {
                         if (prefs[autoSource]!=true && alternatives.size>1) selectSource=true
                         else {
@@ -182,6 +181,7 @@ private fun App(store: Store) {
                         if (prefs[blFirst] == true) seeds.sortedByDescending { it.category == "BL" } else seeds
                     }
                     val categories = remember(prefs) { orderedRows(prefs) }
+                    val custom = remember(prefs) { shelves(prefs) }
                     LazyColumn(Modifier.fillMaxSize(), state = homeScroll,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -203,7 +203,7 @@ private fun App(store: Store) {
                                 else -> PosterRow(category, seeds.filter { it.category == category }.take(limit), chooseShow)
                             }
                         }
-                        itemsIndexed(shelves(prefs), key = { index, _ -> "custom-$index" }) { _, shelf ->
+                        itemsIndexed(custom, key = { index, _ -> "custom-$index" }) { _, shelf ->
                             val source = if (shelf.saved) savedShows else seeds
                             val titles = remember(source, shelf, active) { shelf.filters.select(source, active.flatMap { it.entries }) }
                             PosterRow(shelf.title, titles.take((prefs[rowLimit] ?: 20).coerceIn(4,60)), chooseShow)

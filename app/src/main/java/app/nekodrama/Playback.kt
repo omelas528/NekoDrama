@@ -115,7 +115,7 @@ private fun Player.phaseNow() = phase(playerError != null, playbackState == Play
     playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_IDLE, isPlaying)
 
 @Composable
-fun Playback(item: Title, resume: Boolean, subtitles: Boolean, tv: Boolean, prefs: Preferences,
+fun Playback(store: Store, item: Title, resume: Boolean, subtitles: Boolean, tv: Boolean, prefs: Preferences,
     hosts: Set<String>?, nextEpisode: (() -> Unit)?, save: (Title) -> Unit, verified: LocalTorrent? = null, exit: () -> Unit) {
     val activity = LocalContext.current as Activity
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -280,12 +280,14 @@ fun Playback(item: Title, resume: Boolean, subtitles: Boolean, tv: Boolean, pref
                     keepScreenOn = true
                     subtitleView?.apply {
                         setApplyEmbeddedStyles(false)
-                        setFractionalTextSize(.053f * captionScale(prefs[textScale]) / 100)
-                        setBottomPaddingFraction((listOf(.08f, .16f, .24f)[choice(prefs[captionPosition], 3)] + (prefs[verticalShift] ?: 0) / 100f).coerceIn(.02f,.45f))
                     }
                 }
             }, modifier = Modifier.fillMaxSize(), update = { view ->
-                view.subtitleView?.setStyle(subtitleStyle)
+                view.subtitleView?.apply {
+                        setFractionalTextSize(.053f * captionScale(prefs[textScale]) / 100)
+                        setBottomPaddingFraction((listOf(.08f, .16f, .24f)[choice(prefs[captionPosition], 3)] + (prefs[verticalShift] ?: 0) / 100f).coerceIn(.02f,.45f))
+                    setStyle(subtitleStyle)
+                }
                 view.subtitleView?.setPadding(0, 0, 0, if (visible && !locked)
                     (110 * view.resources.displayMetrics.density).toInt() else 0)
                 view.resizeMode = listOf(AspectRatioFrameLayout.RESIZE_MODE_FIT,
@@ -298,7 +300,7 @@ fun Playback(item: Title, resume: Boolean, subtitles: Boolean, tv: Boolean, pref
                 exit, ::toggle, ::skip, { locked = !locked; wake() },
                 { menu = it; wake() }, { drag = it; wake() })
             if (feedback.isNotEmpty()) Feedback(feedback)
-            menu?.let { PlayerPanel(it, player, metrics, rate, tick, tv, resize, { resize = it }, { menu = it }) { menu = null; wake() } }
+            menu?.let { PlayerPanel(store, prefs, it, player, metrics, rate, tick, tv, resize, { resize = it }, { menu = it }) { menu = null; wake() } }
         }
     }
 }

@@ -113,7 +113,7 @@ fun PosterGrid(name: String, shows: List<Drama>, select: (Drama) -> Unit) {
         val gap = 12.dp
         val minimum = if (LocalTV.current) 132.dp else 104.dp
         val count = ((maxWidth + gap) / (minimum + gap)).toInt().coerceIn(1, 8)
-        val size = count * 3
+        val size = count * (if (LocalTV.current && LocalReduced.current) 1 else 3)
         var pages by remember(shows, count) { mutableIntStateOf(1) }
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             shows.take(size * pages).chunked(count).forEach { row ->

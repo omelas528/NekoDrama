@@ -78,11 +78,16 @@ private fun choices(tracks: Tracks, type: Int) = buildList {
 }
 
 @Composable
-fun PlayerPanel(name: String, player: ExoPlayer, metrics: Metrics, rate: Long?, tick: Long,
+fun PlayerPanel(store: Store, prefs: androidx.datastore.preferences.core.Preferences, name: String, player: ExoPlayer, metrics: Metrics, rate: Long?, tick: Long,
     tv: Boolean, resize: Int, aspect: (Int) -> Unit, open: (String) -> Unit, close: () -> Unit) {
     val initial = remember { FocusRequester() }
     val nested = name != "Settings" && name != "Subtitles"
-    fun back() { if (nested) open("Settings") else close() }
+    val draft = remember(name) { Draft() }
+    var confirm by remember(name) { mutableStateOf(false) }
+    fun back() {
+        if (draft.pending != null) confirm = true
+        else if (nested) open("Settings") else close()
+    }
     Dialog(onDismissRequest = { back() }) {
         CompositionLocalProvider(LocalTV provides tv) {
             Surface(shape = RoundedCornerShape(24.dp), color = base, contentColor = ink) {
@@ -95,7 +100,7 @@ fun PlayerPanel(name: String, player: ExoPlayer, metrics: Metrics, rate: Long?, 
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         when (name) {
                             "Settings" -> {
-                                listOf("Quality", "Audio", "Speed", "Statistics").forEach { section ->
+                                listOf("Quality", "Audio", "Speed", "Subtitle appearance", "Playback options", "Statistics").forEach { section ->
                                     val summary = when (section) {
                                         "Speed" -> "${player.playbackParameters.speed}×"
                                         "Audio" -> player.audioFormat?.language ?: "Default"
@@ -107,6 +112,21 @@ fun PlayerPanel(name: String, player: ExoPlayer, metrics: Metrics, rate: Long?, 
                                 Text("Aspect ratio", color = pink)
                                 listOf("Fit", "Fill", "Zoom").forEachIndexed { i, label ->
                                     Action(label, resize == i, Modifier.fillMaxWidth()) { aspect(i); close() }
+                                }
+                            }
+                            "Subtitle appearance" -> Settings(draft.pending ?: prefs, tv, store, "Subtitles", draft)
+                            "Playback options" -> {
+                                Text("Decoder and buffer changes apply to the next playback session.")
+                                Option("Prefer hardware decoding", prefs[preferHardware] != 0) {
+                                    store.number(preferHardware, if (it) 1 else 0)
+                                }
+                                if (tv) Option("Seamless refresh matching",prefs[matchFrames] != 0) {
+                                    store.number(matchFrames, if (it) 1 else 0)
+                                    player.setVideoChangeFrameRateStrategy(if (it) C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
+                                }
+                                Heading("Buffer for regular streams")
+                                bufferNames.forEachIndexed { i, label ->
+                                    Action(label, i == choice(prefs[bufferMode],bufferNames.size)) { store.number(bufferMode,i) }
                                 }
                             }
                             "Statistics" -> {
@@ -168,7 +188,14 @@ fun PlayerPanel(name: String, player: ExoPlayer, metrics: Metrics, rate: Long?, 
                     }
                 }
             }
-            LaunchedEffect(Unit) { if (tv) initial.requestFocus() }
+            if (confirm) AlertDialog(onDismissRequest = { confirm = false },
+                title = { Text("Save subtitle changes?") },
+                confirmButton = { Action("Save changes",true) {
+                    draft.pending?.let { store.saveSection("Subtitles",it) }
+                    draft.discard(); open("Settings")
+                } },
+                dismissButton = { Action("Discard changes") { draft.discard(); open("Settings") } })
+            LaunchedEffect(name) { if (tv) initial.requestFocus() }
         }
     }
 }
