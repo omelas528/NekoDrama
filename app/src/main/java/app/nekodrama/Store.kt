@@ -22,6 +22,7 @@ interface Library {
     @Delete suspend fun forget(repo: Repository)
     @Upsert suspend fun install(record: Installed)
     @Delete suspend fun uninstall(record: Installed)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun importWatch(item: Watch)
     @Upsert suspend fun watch(watch: Watch)
     @Delete suspend fun unwatch(watch: Watch)
     @Query("SELECT * FROM Title ORDER BY updated DESC")
@@ -86,6 +87,7 @@ class Store(app: Application) : AndroidViewModel(app) {
     fun forget(repo: Repository) { viewModelScope.launch { dao.forget(repo) } }
     fun install(record: Installed) { viewModelScope.launch { dao.install(record) } }
     fun uninstall(record: Installed) { viewModelScope.launch { dao.uninstall(record) } }
+    suspend fun importWatch(item: Watch) = dao.importWatch(item)
     fun watch(item: Watch, add: Boolean) { viewModelScope.launch { if (add) dao.watch(item) else dao.unwatch(item) } }
     val downloads = Downloads(app, viewModelScope)
     fun photo(uri: String?) {

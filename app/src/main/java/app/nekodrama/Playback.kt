@@ -74,7 +74,13 @@ private fun buildPlayer(activity: Activity, item: Title, metrics: Metrics, resum
         media.setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(uri)
             .setMimeType(mime).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()))
     }
-    val source = OkHttpDataSource.Factory(if (item.category.startsWith(SIGNED)) mediaClient(hosts.orEmpty()) else network).setTransferListener(metrics)
+    val restricted = item.category.startsWith(SIGNED)
+    val upstream = if (restricted) mediaClient(hosts.orEmpty()) else network
+    val personal = item.category in genres
+    val gatewayMode = personal && prefs[gateway] == true
+    val bound = !local && requiresBinding(prefs[vpnOnly]==true,personal,prefs[gateway]==true)
+    val client = if (bound) boundClient(upstream,activity,gatewayMode && prefs[wifiOnly]!=false,restricted) else upstream
+    val source = OkHttpDataSource.Factory(client).setTransferListener(metrics)
     val renderers = DefaultRenderersFactory(activity).setEnableDecoderFallback(true)
         .setMediaCodecSelector { mime, secure, tunnel ->
             MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel)
@@ -82,7 +88,7 @@ private fun buildPlayer(activity: Activity, item: Title, metrics: Metrics, resum
         }
     return ExoPlayer.Builder(activity, renderers)
         .apply {
-            bufferWindows[choice(prefs[bufferMode], bufferNames.size)]?.let { (min, max) ->
+            bufferWindows[choice(if (gatewayMode && !local) prefs[gatewayBuffer] ?: 3 else prefs[bufferMode], bufferNames.size)]?.let { (min, max) ->
                 setLoadControl(DefaultLoadControl.Builder()
                     .setBufferDurationsMs(min, max, 1500, 3000).build())
             }

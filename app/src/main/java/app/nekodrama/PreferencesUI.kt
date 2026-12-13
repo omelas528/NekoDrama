@@ -22,7 +22,7 @@ private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun Option(label: String, value: Boolean, change: (Boolean) -> Unit) {
+fun Option(label: String, value: Boolean, change: (Boolean) -> Unit) {
     var focus by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
         .background(if (focus) base else Color.Transparent)
@@ -35,32 +35,35 @@ private fun Option(label: String, value: Boolean, change: (Boolean) -> Unit) {
 }
 
 @Composable
-fun Settings(prefs: Preferences, tv: Boolean, store: Store) {
+fun Settings(prefs: Preferences, tv: Boolean, store: Store, section: String) {
     var prompt by remember { mutableStateOf(false) }
     @Composable fun Cycle(label: String, key: Preferences.Key<Int>, options: List<String>) {
         val index = choice(prefs[key], options.size)
         Action("$label   ·   ${options[index]}", true) { store.number(key, (index + 1) % options.size) }
     }
-    Group("Appearance") {
-        Cycle("Theme", themeKey, themeNames)
-        Option("TV layout", tv) { store.toggle(tvMode, it) }
+    if (section == "Appearance") Group("Appearance") {
+        PalettePicker("Palette", themeNames, themeKey, prefs, store)
+        PalettePicker("Accent", accents, accentKey, prefs, store)
     }
-    Group("Home") {
+    if (section == "Home") Group("Home") {
         Option("Prioritise BL", prefs[blFirst] == true) { store.toggle(blFirst, it) }
         (listOf("Spotlight", "Continue watching") + homeRows).forEach { label ->
             Option(label, prefs[homeKey(label)] != false) { store.toggle(homeKey(label), it) }
         }
     }
-    Group("Playback") {
+    if (section == "Playback") Group("Playback") {
+        Option("Automatic source selection", prefs[autoSource]==true) { store.toggle(autoSource,it) }
+        Text(if (prefs[autoSource]==true) "Resume the most recent matching source, then prefer unwatched entries." else "Manual · choose a provider on each episode.",color=quiet)
         Cycle("Buffer", bufferMode, bufferNames)
         Option("Resume playback", prefs[autoResume] ?: true) { store.toggle(autoResume, it) }
-        Option("Landscape on phones", prefs[autoLandscape] ?: true) { store.toggle(autoLandscape, it) }
+        if (!tv) Option("Landscape on phones", prefs[autoLandscape] ?: true) { store.toggle(autoLandscape, it) }
         val seek = interval(prefs[seekSeconds])
         Action("Seek interval   ·   $seek seconds", true) {
             store.number(seekSeconds, seekOptions[(seekOptions.indexOf(seek) + 1) % seekOptions.size])
         }
     }
-    Group("Subtitles") {
+    if (section == "Subtitles") Group("Subtitles") {
+        SubtitlePreview(prefs)
         Cycle("Colour", captionColor, captionColors)
         Cycle("Position", captionPosition, captionPositions)
         Option("Outline", prefs[captionOutline] ?: true) { store.toggle(captionOutline, it) }
@@ -71,11 +74,20 @@ fun Settings(prefs: Preferences, tv: Boolean, store: Store) {
             store.number(textScale, captionSizes[(captionSizes.indexOf(size) + 1) % captionSizes.size])
         }
     }
-    Group("Storage") {
+    if (section == "Storage") Group("Storage") {
         Action("Clear progress", true) { prompt = true }
     }
-    Diagnostics(store)
-    Text("NekoDrama  ·  0.4.0", color = quiet)
+    when (section) {
+        "Diagnostics" -> Diagnostics(store)
+        "VPN & streaming" -> Group(section) { RoutingOptions(prefs,store) }
+        "Integrations","Tracking" -> Integrations(section,store)
+        "About" -> {
+            Heading("NekoDrama  ·  0.5.0  ·  ${BuildConfig.FLAVOR}")
+            Credit()
+            Text("This product uses the TMDB API but is not endorsed or certified by TMDB.")
+            Text("Catppuccin · MIT license")
+        }
+    }
     if (prompt) AlertDialog(onDismissRequest = { prompt = false }, containerColor = panel,
         title = { Text("Clear viewing progress?") },
         text = { Text("All resume points will be removed. Your saved titles will stay in the library.") },

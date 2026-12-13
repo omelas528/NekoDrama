@@ -120,7 +120,7 @@ fun SearchMaze(query: String, seeds: List<Drama>, filters: Filters, entries: Lis
 }
 
 @Composable
-fun DramaPage(show: Drama, watch: Watch?, store: Store, active: List<Pack>, catalog: List<Title>,
+fun DramaPage(show: Drama, watch: Watch?, store: Store, active: List<Pack>, catalog: List<Title>, automatic: Boolean,
     back: () -> Unit, play: (Title) -> Unit) {
     var full by remember(show.id) { mutableStateOf<ShowInfo?>(null) }
     var error by remember { mutableStateOf("") }
@@ -182,7 +182,8 @@ fun DramaPage(show: Drama, watch: Watch?, store: Store, active: List<Pack>, cata
                     val available = matches.filter { it.season == season && it.episode == ep.number }
                         .mapNotNull { source -> catalog.find { it.url == source.stream } }
                     Text(listOf(ep.airDate.take(4), if (available.isEmpty()) "No source" else "${available.size} available").joinToString("   ·   "), color = quiet, fontSize = 13.sp)
-                    available.forEach { title ->
+                    val options = if (automatic) listOfNotNull(preferredSource(available)) else available
+                    options.forEach { title ->
                         val pack = active.find { SIGNED + it.id == title.category }
                         val label = if (title.watched) "✓ Replay" else if (title.position > 0) "Resume ${clock(title.position)}" else "Play"
                         Action("$label · ${pack?.name.orEmpty()}", true) { play(title) }

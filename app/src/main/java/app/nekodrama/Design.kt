@@ -50,13 +50,13 @@ fun Action(text: String, selected: Boolean, modifier: Modifier = Modifier, click
     if (LocalTV.current) {
         TVButton(onClick = click, modifier = modifier, colors = TVDefaults.colors(
             containerColor = if (selected) pink else panel,
-            contentColor = if (selected) base else ink,
+            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else ink,
             focusedContainerColor = ink, focusedContentColor = base
         )) { Text(text, color = androidx.tv.material3.LocalContentColor.current) }
     } else {
         Button(onClick = click, modifier = modifier.heightIn(min = 48.dp).padding(vertical = 4.dp),
             shape = RoundedCornerShape(13.dp), colors = ButtonDefaults.buttonColors(
-            containerColor = if (selected) pink else panel, contentColor = if (selected) base else ink
+            containerColor = if (selected) pink else panel, contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else ink
         ), contentPadding = PaddingValues(horizontal = 13.dp, vertical = 6.dp)) { Text(text) }
     }
 }

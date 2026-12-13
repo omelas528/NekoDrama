@@ -1,0 +1,192 @@
+package app.nekodrama
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.*
+import okhttp3.*
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.json.JSONObject
+import java.security.KeyStore
+import javax.crypto.*
+import javax.crypto.spec.GCMParameterSpec
+
+private const val alias = "nekodrama.credentials"
+private class Vault(context: Context) {
+    private val data = context.getSharedPreferences("credentials", Context.MODE_PRIVATE)
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        return ks.getKey(alias,null) as? SecretKey ?: KeyGenerator.getInstance("AES","AndroidKeyStore").run {
+            init(KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+            generateKey()
+        }
+    }
+    fun has(service: String) = data.contains(service)
+    fun forget(service: String) = data.edit().remove(service).apply()
+    fun save(service: String, value: String) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE,key())
+        cipher.updateAAD(service.toByteArray())
+        val encrypted = cipher.iv + cipher.doFinal(value.toByteArray())
+        check(data.edit().putString(service,Base64.encodeToString(encrypted,Base64.NO_WRAP)).commit())
+    }
+    fun read(service: String): String {
+        val b = Base64.decode(requireNotNull(data.getString(service,null)),Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,b,0,12))
+        cipher.updateAAD(service.toByteArray())
+        return String(cipher.doFinal(b,12,b.size-12),Charsets.UTF_8)
+    }
+}
+
+private val services = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+    .callTimeout(12,java.util.concurrent.TimeUnit.SECONDS).build()
+private fun readJson(url: HttpUrl): JSONObject {
+    require(url.isHttps && url.host in setOf("api.themoviedb.org","api.mdblist.com","api.tvmaze.com"))
+    return services.newCall(Request.Builder().url(url).build()).execute().use { response ->
+        if (!response.isSuccessful) throw Status(response.code)
+        val source = requireNotNull(response.body).source()
+        require(!source.request(2_000_001))
+        JSONObject(source.readUtf8())
+    }
+}
+
+private fun tmdb(key: String, endpoint: String, query: String? = null): JSONObject {
+    val url = "https://api.themoviedb.org/3/$endpoint".toHttpUrl().newBuilder()
+        .addQueryParameter("api_key",key)
+    if (query != null) url.addQueryParameter("query",query)
+    return readJson(url.build())
+}
+private fun watchlist(key: String, page: Int) = readJson(
+    "https://api.mdblist.com/watchlist/items/show".toHttpUrl().newBuilder()
+        .addQueryParameter("apikey",key).addQueryParameter("limit","20")
+        .addQueryParameter("offset",(page*20).toString()).build())
+
+fun watchIds(json: JSONObject) = json.getJSONArray("shows").objects().map {
+    it.string("imdb_id").ifBlank { it.optJSONObject("ids")?.string("imdb").orEmpty() }
+}.filter { it.matches(Regex("tt[0-9]{5,12}")) }.distinct()
+
+private fun lookup(imdb: String): Drama {
+    require(imdb.matches(Regex("tt[0-9]{5,12}")))
+    val url = "https://api.tvmaze.com/lookup/shows?imdb=$imdb".toHttpUrl()
+    val target = services.newCall(Request.Builder().url(url).build()).execute().use { r ->
+        if (r.code == 200) return Drama(JSONObject(requireNotNull(r.body).string()))
+        require(r.isRedirect)
+        requireNotNull(url.resolve(requireNotNull(r.header("Location"))))
+    }
+    require(target.host == url.host && target.port == 443 && target.encodedPath.matches(Regex("/shows/[0-9]+")))
+    return Drama(readJson(target))
+}
+
+@Composable
+fun Integrations(section: String, store: Store) {
+    val context = LocalContext.current
+    val vault = remember { Vault(context) }
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var revision by remember { mutableIntStateOf(0) }
+    var task by remember { mutableStateOf<Job?>(null) }
+    fun run(block: suspend () -> String) {
+        if (busy) return
+        busy = true
+        status = "Connecting…"
+        task = scope.launch {
+            try { status = withContext(Dispatchers.IO) { block() }; revision++ }
+            catch (e: CancellationException) { status = "Cancelled"; throw e }
+            catch (e: Status) { status = "Service returned HTTP ${e.code}. Check your key or retry later." }
+            catch (_: Exception) { status = "Could not complete request. Check your key, connection and available identifiers." }
+            finally { busy = false }
+        }
+    }
+    Heading(section)
+    if (status.isNotEmpty()) Text(status,color=pink)
+    if (busy) Action("Cancel") { task?.cancel() }
+    if (section=="Tracking") {
+        var page by remember { mutableIntStateOf(0) }
+        Text("MDBList → Library",color=pink)
+        Text("One-way import. Only IMDb IDs are sent to TVmaze to match shows. Existing entries and local viewing history are preserved.")
+        if (!vault.has("MDBList")) Text("Set up MDBList in Integrations first.")
+        else {
+            Action("Import watchlist · page ${page+1}", true) {
+                run {
+                    val list = watchlist(vault.read("MDBList"),page)
+                    val ids = watchIds(list)
+                    var matched = 0
+                    for (id in ids) {
+                        delay(650)
+                        val d = runCatching { lookup(id) }.getOrNull() ?: continue
+                        currentCoroutineContext().ensureActive()
+                        store.importWatch(Watch(d.id,d.data.toString()))
+                        matched++
+                    }
+                    "Matched $matched of ${list.getJSONArray("shows").length()} shows · existing entries kept"
+                }
+            }
+            if (!busy) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                if (page>0) Action("Previous") { page-- }
+                Action("Next 20") { page++ }
+            }
+        }
+        Credit()
+        return
+    }
+    Text("Personal API keys are verified with each service and encrypted on this device using Android Keystore.",color=quiet)
+    for (service in listOf("TMDB","MDBList")) key(service,revision) {
+        var input by remember { mutableStateOf("") }
+        val saved = vault.has(service)
+        Heading(service + if (saved) " · Connected" else "")
+        val handler = androidx.compose.ui.platform.LocalUriHandler.current
+        Action("Get $service key ↗") {
+            runCatching { handler.openUri(if (service=="TMDB") "https://www.themoviedb.org/settings/api" else "https://mdblist.com/preferences/") }
+                .onFailure { status="Open the service’s API settings in a browser." }
+        }
+        OutlinedTextField(input,{ input=it.trim().take(256) },Modifier.fillMaxWidth(),singleLine=true,
+            label={ Text(if (service=="TMDB") "TMDB v3 API key" else "MDBList API key") },
+            visualTransformation=PasswordVisualTransformation())
+        if (!busy && input.isNotBlank()) Action("Verify and save") {
+            val secret=input
+            input=""
+            run {
+                if (service=="TMDB") require(tmdb(secret,"authentication").getBoolean("success"))
+                else watchIds(watchlist(secret,0))
+                currentCoroutineContext().ensureActive()
+                vault.save(service,secret)
+                "$service verified"
+            }
+        }
+        if (saved && !busy) Action("Disconnect $service") { vault.forget(service); revision++; status="" }
+    }
+    Text("This product uses the TMDB API but is not endorsed or certified by TMDB.",color=quiet)
+    if (vault.has("TMDB")) {
+        var query by remember { mutableStateOf("") }
+        var shows by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+        OutlinedTextField(query,{ query=it },label={ Text("Find a series on TMDB") }, singleLine=true)
+        if (query.isNotBlank()) Action("Search TMDB") {
+            run {
+                shows=tmdb(vault.read("TMDB"),"search/tv",query).getJSONArray("results").objects()
+                "${shows.size} TMDB results"
+            }
+        }
+        shows.forEach { show ->
+            Action("＋ ${show.string("name")} · ${show.string("first_air_date").take(4)}") {
+                run {
+                    val external=tmdb(vault.read("TMDB"),"tv/${show.getInt("id")}/external_ids")
+                    val d=lookup(external.getString("imdb_id"))
+                    store.importWatch(Watch(d.id,d.data.toString()))
+                    "${d.title} is in your Library"
+                }
+            }
+        }
+        Text("Select a result to match its IMDb ID on TVmaze and add it to your watchlist.")
+    }
+}

@@ -79,19 +79,19 @@ class Downloads(private val context: Context, private val scope: CoroutineScope)
         context.caption(item).delete()
         revision++
     }
-    fun start(item: Title) {
+    fun start(item: Title, prefs: Preferences) {
         if (current != null || !downloadable(item)) return
         current = item.url
         status = "Connecting…"
         job = scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    if (item.subtitle.isNotBlank()) fetch(item.subtitle, context.caption(item), true)
-                    fetch(item.url, context.offline(item), false)
+                    if (item.subtitle.isNotBlank()) fetch(item.subtitle, context.caption(item), true, prefs)
+                    fetch(item.url, context.offline(item), false, prefs)
                 }
                 status = "Available offline"
             } catch (e: CancellationException) { status = "Cancelled"; throw e }
-            catch (_: Exception) { status = "Download failed. Check free space and the direct HTTPS link." }
+            catch (_: Exception) { status = "Download failed. Check VPN settings, free space and the direct HTTPS link." }
             finally {
                 if (!context.offline(item).exists()) context.caption(item).delete()
                 current = null
@@ -99,9 +99,12 @@ class Downloads(private val context: Context, private val scope: CoroutineScope)
             }
         }
     }
-    private suspend fun fetch(url: String, target: File, sub: Boolean) {
+    private suspend fun fetch(url: String, target: File, sub: Boolean, prefs: Preferences) {
         val address = publicUrl(url)
-        val call = mediaClient(setOf(address.host)).newCall(Request.Builder().url(address).build())
+        val client = mediaClient(setOf(address.host))
+        val route = if (prefs[vpnOnly]==true || prefs[gateway]==true)
+            boundClient(client,context,prefs[gateway]==true && prefs[wifiOnly]!=false,true) else client
+        val call = route.newCall(Request.Builder().url(address).build())
         val part = File(target.path + ".neko-part")
         try {
             call.execute().use { response ->
@@ -143,7 +146,7 @@ fun videoHeader(b: ByteArray) = b.size >= 12 && (String(b,4,4,Charsets.US_ASCII)
     b.take(4).map { it.toInt() and 255 } == listOf(26,69,223,163))
 
 @Composable
-fun DownloadButton(item: Title, downloads: Downloads) {
+fun DownloadButton(item: Title, downloads: Downloads, prefs: Preferences) {
     if (!downloadable(item)) return
     val context = LocalContext.current
     val ready = remember(item.url, downloads.revision) { context.offline(item).isFile }
@@ -154,7 +157,7 @@ fun DownloadButton(item: Title, downloads: Downloads) {
         }
         downloads.current == item.url -> Action("Cancel download") { downloads.cancel() }
         downloads.current == null -> Action(if (confirm) "I have permission · Download" else "Download for offline viewing") {
-            if (confirm) { downloads.start(item); confirm = false } else confirm = true
+            if (confirm) { downloads.start(item,prefs); confirm = false } else confirm = true
         }
     }
     if (confirm && !ready) Text("Only save files you have permission to download. Keep the app open until complete.", color = quiet)

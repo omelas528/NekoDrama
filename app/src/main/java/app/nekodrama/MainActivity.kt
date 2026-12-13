@@ -1,7 +1,5 @@
 package app.nekodrama
 
-import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.os.Bundle
 import androidx.compose.ui.res.painterResource
 import androidx.compose.animation.animateColorAsState
@@ -29,9 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.datastore.preferences.core.emptyPreferences
@@ -42,13 +37,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         enableEdgeToEdge()
-        val television = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK ==
-            Configuration.UI_MODE_TYPE_TELEVISION || packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
         setContent {
             val settings by store.options.collectAsStateWithLifecycle(initialValue = emptyPreferences())
-            MaterialTheme(colorScheme = scheme(settings[themeKey])) {
+            MaterialTheme(colorScheme = appearance(settings)) {
                 Surface(Modifier.fillMaxSize(), color = base, contentColor = ink) {
-                    App(store, television)
+                    App(store)
                 }
             }
         }
@@ -59,8 +52,9 @@ private val tabs = listOf("Home","Search","Library","Profile")
 private val icons = listOf(Icons.Default.Home, Icons.Default.Search, Icons.Default.Favorite, Icons.Default.Person)
 
 @Composable
-private fun App(store: Store, television: Boolean) {
-    val prefs by store.options.collectAsStateWithLifecycle(initialValue = emptyPreferences())
+private fun App(store: Store) {
+    val loaded by store.options.collectAsStateWithLifecycle(initialValue = null)
+    val prefs = loaded ?: return
     val rows by store.rows.collectAsStateWithLifecycle(initialValue = emptyList())
     val context = LocalContext.current
     val seeds = remember {
@@ -70,7 +64,7 @@ private fun App(store: Store, television: Boolean) {
     val savedShows = remember(watches) { watches.mapNotNull { runCatching { Drama(JSONObject(it.json)) }.getOrNull() } }
     var drama by remember { mutableStateOf<Drama?>(null) }
     val chooseShow: (Drama) -> Unit = { drama = it }
-    val tv = prefs[tvMode] ?: television
+    val tv = BuildConfig.FLAVOR == "tv"
     val samples = prefs[showSamples] ?: true
     val resume = prefs[autoResume] ?: true
     val subs = prefs[captions] ?: true
@@ -80,6 +74,7 @@ private fun App(store: Store, television: Boolean) {
     val active = verified.filter { pack -> installed.any { it.id == pack.id && it.enabled } }
     val catalog = (providers.flatMap { it.titles(rows) } + active.flatMap { it.titles(rows) }).distinctBy { it.url }
     var page by rememberSaveable { mutableIntStateOf(0) }
+    var section by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var forceResume by remember { mutableStateOf(false) }
@@ -96,6 +91,7 @@ private fun App(store: Store, television: Boolean) {
         }
     }
     fun navigate(index: Int) {
+        if (index != 5) section = ""
         selected = null
         drama = null
         adding = false
@@ -110,6 +106,7 @@ private fun App(store: Store, television: Boolean) {
             selected != null -> navigate(page)
             page == 6 -> navigate(2)
             page == 4 -> navigate(5)
+            page == 5 && section.isNotEmpty() -> section = ""
             page == 5 -> navigate(3)
             else -> navigate(0)
         }
@@ -118,10 +115,34 @@ private fun App(store: Store, television: Boolean) {
         val title = it
         val hosts = active.find { pack -> title.category == SIGNED + pack.id }?.hosts
         MaterialTheme(colorScheme = palette) {
-            val next = sourcesFor(title, active, catalog, true).firstOrNull()
+            val nextOptions = sourcesFor(title, active, catalog, true)
+            val next = nextOptions.firstOrNull()
+            var selectSource by remember(title.url) { mutableStateOf(false) }
+            val alternatives = nextOptions.filter { active.episode(it)?.season == next?.let { n -> active.episode(n)?.season } }
+            if (selectSource) AlertDialog(onDismissRequest = { selectSource=false },
+                title = { Text("Choose next episode source") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        alternatives.forEach { candidate ->
+                            val provider = active.find { SIGNED + it.id == candidate.category }
+                            Action("${provider?.name} · ${candidate.name}") {
+                                playing = candidate
+                                forceResume = false
+                                selectSource = false
+                            }
+                        }
+                    }
+                }, confirmButton = { Action("Cancel") { selectSource=false } })
+
             key(title.url) {
                 Playback(title, resume || forceResume, subs, tv, prefs, hosts,
-                    next?.let { episode -> { playing = episode; forceResume = false } }, store::save) {
+                    next?.let { episode -> {
+                        if (prefs[autoSource]!=true && alternatives.size>1) selectSource=true
+                        else {
+                            playing = preferredSource(alternatives) ?: episode
+                            forceResume = false
+                        }
+                    } }, store::save) {
                     playing = null
                     forceResume = false
                 }
@@ -131,21 +152,21 @@ private fun App(store: Store, television: Boolean) {
     }
     CompositionLocalProvider(LocalTV provides tv) {
         val content: @Composable () -> Unit = {
-            key(page, selected, adding, drama?.id) {
+            key(page, selected, adding, drama?.id, section) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(horizontal = if (tv) 22.dp else 16.dp, vertical = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    if (page != 5) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Image(painterResource(R.drawable.brand), null, Modifier.size(if (tv) 44.dp else 38.dp))
                         Text("NekoDrama", Modifier.weight(1f), fontSize = if (tv) 24.sp else 22.sp,
                             fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp, color = pink)
                     }
-                    if (detail == null && drama == null && !adding && page > 0)
+                    if (detail == null && drama == null && !adding && page > 0 && page != 5)
                         Heading(tabs.getOrNull(page) ?: when(page) { 4 -> "Extensions"; 6 -> "Downloads"; else -> "Settings" })
                     when {
                         drama != null -> DramaPage(drama!!, watches.find { it.id == drama?.id }, store,
-                            active, catalog, { drama = null }, { playing = it })
+                            active, catalog, prefs[autoSource] == true, { drama = null }, { playing = it })
                         adding -> AddForm(null, catalog, { adding = false }) {
                             store.save(it)
                             navigate(2)
@@ -162,7 +183,7 @@ private fun App(store: Store, television: Boolean) {
                                 Action(if (detail.saved) "Unsave" else "Save") { store.save(detail.copy(saved = !detail.saved)) }
                             }
                             if (detail.position > 0) Action("Start over") { playing = detail.copy(position = 0) }
-                            DownloadButton(detail, store.downloads)
+                            DownloadButton(detail, store.downloads, prefs)
                             if (detail.category in genres && store.downloads.current != detail.url) Action(if (confirm) "Confirm removal" else "Remove stream") {
                                 if (confirm) { store.downloads.remove(detail); store.remove(detail); navigate(page) } else confirm = true
                             }
@@ -226,13 +247,13 @@ private fun App(store: Store, television: Boolean) {
                             val offline = remember(rows, downloads.revision) {
                                 Direct.titles(rows).filter { downloadable(it) && context.offline(it).isFile }
                             }
-                            catalog.find { it.url == downloads.current }?.let { DownloadButton(it, downloads) }
+                            catalog.find { it.url == downloads.current }?.let { DownloadButton(it, downloads, prefs) }
                             if (offline.isEmpty()) Text("Open a personal MP4 or MKV stream to download it here.", color = quiet)
                             offline.forEach { item ->
                                 Heading(item.name)
                                 Text("${context.offline(item).length()/1048576} MiB · Offline", color = quiet)
                                 Action("▶  Play offline", true) { playing = item }
-                                DownloadButton(item, downloads)
+                                DownloadButton(item, downloads, prefs)
                             }
                         }
                         page == 4 -> {
@@ -243,11 +264,15 @@ private fun App(store: Store, television: Boolean) {
                             ExtensionManager(store, installed, verified, rows, open)
                         }
                         else -> {
-                            Action("‹  Profile") { navigate(3) }
-                            Action("Extensions   ›", true, Modifier.fillMaxWidth()) { navigate(4) }
-                            Settings(prefs, tv, store)
-                            Action(if (samples) "Hide diagnostic samples" else "Show diagnostic samples") { store.toggle(showSamples, !samples) }
-                            if (samples) Shelf("Playback samples", Samples.titles(rows), open)
+                            if (section.isEmpty()) SettingsHub { if (it == "Extensions") navigate(4) else section = it }
+                            else {
+                                Action("‹  Settings") { section = "" }
+                                Settings(prefs, tv, store, section)
+                                if (section == "Diagnostics") {
+                                    Action(if (samples) "Hide diagnostic samples" else "Show diagnostic samples") { store.toggle(showSamples, !samples) }
+                                    if (samples) Shelf("Playback samples", Samples.titles(rows), open)
+                                }
+                            }
                         }
                     }
                 }

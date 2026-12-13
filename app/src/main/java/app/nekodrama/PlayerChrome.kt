@@ -176,7 +176,7 @@ fun PlayerChrome(item: Title, player: Player, state: Phase, tick: Long, tv: Bool
         val seekable = duration > 0 && player.isCurrentMediaItemSeekable
         Column(Modifier.align(Alignment.Center).padding(bottom = 38.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (state == Phase.Failed) Text("Playback failed · " + player.playerError?.errorCodeName.orEmpty(),
+            if (state == Phase.Failed) Text("Check source and VPN · " + player.playerError?.errorCodeName.orEmpty(),
                 color = Color.White, maxLines = 2)
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (tv) 32.dp else 20.dp)) {

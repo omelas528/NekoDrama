@@ -1,4 +1,4 @@
-# NekoDrama 0.4.0
+# NekoDrama 0.5.0
 
 Asian dramas, without the drama.
 
@@ -11,17 +11,17 @@ Install JDK 17, Android SDK platform 35, platform tools and build tools 34.0.0.
 Set ANDROID_HOME or set sdk.dir in an untracked local.properties. From the repository root run
 
 ```sh
-./gradlew testDebugUnitTest assembleDebug lintDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew testMobileDebugUnitTest testTvDebugUnitTest assembleDebug lintDebug
+adb install -r app/build/outputs/apk/mobile/debug/app-mobile-debug.apk
 ```
 
 Use gradlew.bat on Windows. Gradle 8.9 is pinned by the wrapper with SHA-256 verification.
 The first build needs internet access to Google Maven, Maven Central and Gradle.
 After dependencies have been cached the JVM tests can run offline with
-`./gradlew --offline testDebugUnitTest`.
+`./gradlew --offline testMobileDebugUnitTest testTvDebugUnitTest`.
 
 The Android debug workflow runs on push, pull requests and manual dispatch.
-Open the successful run under Actions and download NekoDrama-debug from Artifacts.
+Open the successful run under Actions and download NekoDrama-mobile or NekoDrama-tv from Artifacts.
 Extract the ZIP before installing. Debug keys may differ between builds. Android
 requires matching signatures to upgrade. Uninstalling clears local data.
 The earlier Java prototype remains in Git history. Its preferences are not imported.
@@ -29,7 +29,7 @@ The earlier Java prototype remains in Git history. Its preferences are not impor
 ## Use
 
 * Phones have bottom navigation. TV uses a left rail, directional focus, Select and Back.
-  Settings can override TV detection for set-top boxes.
+  Use the tv build for set-top boxes with a Leanback launcher.
 * Home shows a featured title and viewing history. Search filters Asian drama,
   BL and GL across five regions. Search filters local media and queries TVmaze.
   See [metadata attribution and matching](METADATA.md). Add a series to your
@@ -152,7 +152,7 @@ For device QA, install on a Galaxy S25 Ultra and BuzzTV G-Series, then check
 3. Add an authorized MKV with WebVTT or SRT and check caption switching and error recovery.
 4. Save, relaunch, search and resume. Disable samples, clear progress and remove a direct title.
 
-These physical checks are pending for 0.4.0. Local compilation and unit tests
+These physical checks are pending for 0.5.0. Local compilation and unit tests
 do not verify playback. The public Apple advanced HLS sample listed by the
 Shaka demo includes 3840 × 2160 PQ HEVC variants. Testing samples on a desktop
 does not establish Android decoder support or confirm HDMI output.
@@ -188,3 +188,44 @@ must be restarted. Completed files live in private, non-backed-up app storage.
 Library → Downloads plays and removes offline copies. Playback uses the
 local copy automatically until you delete it. Removing the original direct
 stream also deletes its download.
+
+## 0.5.0 Settings and builds
+
+Gradle produces app-mobile-debug.apk and app-tv-debug.apk in the corresponding
+app/build/outputs/apk/{mobile,tv}/debug directories. Each variant registers its
+own launcher category. Both use app.nekodrama, so installing one replaces the
+other. Use the matching signing identity to retain settings and data.
+
+In Profile → Settings, search for Playback to switch between manual episode
+sources and automatic selection. Automatic prefers recent unfinished progress
+and then unwatched sources. Home controls each shelf independently.
+Appearance has separate flavour and accent menus. The Subtitles preview reflects
+size, position, colour, background and outline. Embedded captions may differ.
+
+### Optional personal integrations
+
+- [TMDB](https://developer.themoviedb.org/docs/authentication-application)
+  uses a v3 API key. Search for a show in Integrations and choose a result
+  to add it by external IMDb ID through TVmaze. This product uses the TMDB
+  API but is not endorsed or certified by TMDB.
+- [MDBList](https://api.mdblist.com/docs/) uses a personal API key.
+  Verification reads the first page of your show watchlist. Tracking imports
+  up to 20 shows at a time from /watchlist/items/show and sends valid IMDb
+  IDs to the TVmaze lookup endpoint. Existing entries stay intact. Titles
+  without a match are skipped. No local playback history is uploaded.
+- Credentials are encrypted with Android Keystore AES-GCM, sent only to
+  their respective HTTPS services and excluded from backup. Disconnect
+  removes a saved credential. Revoke keys with their issuer if necessary.
+
+### VPN and gateway limits
+
+VPN binding pins media sockets and DNS for new playback and download sessions
+to the current Android VPN. Starting a new session is required after changing
+VPNs. Buffered frames may play after disconnection. Offline files are exempt.
+Use Android always-on VPN and block connections without VPN for device-wide
+protection. Metadata, API requests, diagnostics and artwork use normal routing.
+
+Gateway mode is for authorised HTTPS video served by an external torrent client.
+It requires a VPN for personal links and offers a separate buffer preset and an
+unmetered-network requirement. The external gateway controls its own peer
+traffic and VPN. NekoDrama does not process magnet links or torrent files.
