@@ -20,29 +20,37 @@ import javax.crypto.*
 import javax.crypto.spec.GCMParameterSpec
 
 private const val alias = "nekodrama.credentials"
-private class Vault(context: Context) {
+fun credentialInput(raw: String): String = raw.trim().also {
+    require(it.length in 1..512 && it.all { c -> c.code in 33..126 })
+}
+
+internal class Vault(context: Context) {
     private val data = context.getSharedPreferences("credentials", Context.MODE_PRIVATE)
-    private fun key(): SecretKey {
+    private fun key(create: Boolean): SecretKey = synchronized(Vault::class.java) {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        return ks.getKey(alias,null) as? SecretKey ?: KeyGenerator.getInstance("AES","AndroidKeyStore").run {
+        val existing = ks.getKey(alias,null) as? SecretKey
+        if (existing != null) return@synchronized existing
+        check(create && data.all.isEmpty())
+        KeyGenerator.getInstance("AES","AndroidKeyStore").run {
             init(KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
             generateKey()
         }
     }
     fun has(service: String) = data.contains(service)
-    fun forget(service: String) = data.edit().remove(service).apply()
+    fun forget(service: String) { check(data.edit().remove(service).commit()) }
     fun save(service: String, value: String) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE,key())
+        cipher.init(Cipher.ENCRYPT_MODE,key(true))
         cipher.updateAAD(service.toByteArray())
-        val encrypted = cipher.iv + cipher.doFinal(value.toByteArray())
+        val payload = cipher.doFinal(credentialInput(value).toByteArray())
+        val encrypted = cipher.iv + payload
         check(data.edit().putString(service,Base64.encodeToString(encrypted,Base64.NO_WRAP)).commit())
     }
     fun read(service: String): String {
         val b = Base64.decode(requireNotNull(data.getString(service,null)),Base64.NO_WRAP)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,b,0,12))
+        cipher.init(Cipher.DECRYPT_MODE,key(false),GCMParameterSpec(128,b,0,12))
         cipher.updateAAD(service.toByteArray())
         return String(cipher.doFinal(b,12,b.size-12),Charsets.UTF_8)
     }
@@ -140,31 +148,50 @@ fun Integrations(section: String, store: Store) {
         Credit()
         return
     }
-    Text("Personal API keys are verified with each service and encrypted on this device using Android Keystore.",color=quiet)
-    for (service in listOf("TMDB","MDBList")) key(service,revision) {
+    Text("TMDB supplies metadata. MDBList supports tracking. Save keys locally with Android Keystore, then test the connection.",color=quiet)
+    val window = (context as? android.app.Activity)?.window
+    DisposableEffect(window) {
+        val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+        val wasSecure = ((window?.attributes?.flags ?: 0) and flag) != 0
+        window?.addFlags(flag)
+        onDispose { if (!wasSecure) window?.clearFlags(flag) }
+    }
+    for (service in listOf("TMDB","MDBList")) key(service) {
         var input by remember { mutableStateOf("") }
-        val saved = vault.has(service)
-        Heading(service + if (saved) " · Connected" else "")
+        val saved = remember(revision) { vault.has(service) }
+        Heading(service + if (saved) " · Saved locally" else "")
         val handler = androidx.compose.ui.platform.LocalUriHandler.current
         Action("Get $service key ↗") {
             runCatching { handler.openUri(if (service=="TMDB") "https://www.themoviedb.org/settings/api" else "https://mdblist.com/preferences/") }
                 .onFailure { status="Open the service’s API settings in a browser." }
         }
-        OutlinedTextField(input,{ input=it.trim().take(256) },Modifier.fillMaxWidth(),singleLine=true,
+        OutlinedTextField(input,{ if (it.length <= 512) input=it },Modifier.fillMaxWidth(),singleLine=true,
             label={ Text(if (service=="TMDB") "TMDB v3 API key" else "MDBList API key") },
-            visualTransformation=PasswordVisualTransformation())
-        if (!busy && input.isNotBlank()) Action("Verify and save") {
-            val secret=input
-            input=""
+            keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Password), visualTransformation=PasswordVisualTransformation())
+        val checked = runCatching { credentialInput(input) }.getOrNull()
+        if (input.isNotBlank() && checked == null) Text("Remove spaces or invalid characters.")
+        if (!busy && checked != null) Action(if (saved) "Replace saved key" else "Save key", true) {
             run {
-                if (service=="TMDB") require(tmdb(secret,"authentication").getBoolean("success"))
-                else watchIds(watchlist(secret,0))
-                currentCoroutineContext().ensureActive()
-                vault.save(service,secret)
-                "$service verified"
+                vault.save(service, checked)
+                check(vault.read(service) == checked)
+                withContext(Dispatchers.Main) { input = "" }
+                "$service saved on this device. Test the connection separately."
             }
         }
-        if (saved && !busy) Action("Disconnect $service") { vault.forget(service); revision++; status="" }
+        if (saved && !busy) {
+            Action("Test saved $service key") {
+                run {
+                    val secret = vault.read(service)
+                    if (service == "TMDB") require(tmdb(secret,"authentication").getBoolean("success"))
+                    else readJson("https://api.mdblist.com/user".toHttpUrl().newBuilder()
+                        .addQueryParameter("apikey",secret).build())
+                    "$service connection verified"
+                }
+            }
+            Action("Disconnect $service") {
+                run { vault.forget(service); "$service key removed" }
+            }
+        }
     }
     Text("This product uses the TMDB API but is not endorsed or certified by TMDB.",color=quiet)
     if (vault.has("TMDB")) {
