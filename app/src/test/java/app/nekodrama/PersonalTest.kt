@@ -38,4 +38,15 @@ class PersonalTest {
         assertTrue(bufferSuggestion(3072,false).startsWith("Balanced"))
         assertTrue(bufferSuggestion(8192,false).startsWith("Automatic"))
     }
+
+    @Test fun requireExactRangesAndStrongValidators() {
+        assertEquals("\"v1\"",strongTag("\"v1\""))
+        assertNull(strongTag("W/\"v1\""))
+        assertNull(strongTag("\"bad\nvalue\""))
+        assertTrue(rangeMatches("bytes 10-99/100",10,100,90))
+        assertFalse(rangeMatches("bytes 9-99/100",10,100,90))
+        assertFalse(rangeMatches("bytes 10-99/100",10,100,89))
+        assertFalse(rangeMatches("bytes 10-99/200",10,100,90))
+        assertFalse(rangeMatches(null,0,100,100))
+    }
 }

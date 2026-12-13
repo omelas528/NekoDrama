@@ -98,15 +98,43 @@ class Store(app: Application) : AndroidViewModel(app) {
                 if (uri == null) it.remove(picture) else it[picture] = uri
             }
             old?.takeIf { it != uri }?.let {
-                runCatching { getApplication<Application>().contentResolver.releasePersistableUriPermission(
-                    android.net.Uri.parse(it), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                val app = getApplication<Application>()
+                val previous = android.net.Uri.parse(it)
+                if (previous.scheme == "file") {
+                    val name = previous.lastPathSegment.orEmpty()
+                    if (name.matches(Regex("avatar-[0-9a-f-]+[.]jpg"))) java.io.File(app.filesDir,name).delete()
+                } else runCatching { app.contentResolver.releasePersistableUriPermission(
+                    previous, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             }
         }
     }
-    suspend fun exportData() = snapshot(options.first(), rows.first(), watches.first())
+    suspend fun exportData(): org.json.JSONObject {
+        val p = options.first()
+        val doc = snapshot(p, rows.first(), watches.first())
+        val uri = p[picture]?.let { android.net.Uri.parse(it) }
+        val filename = uri?.lastPathSegment.orEmpty()
+        if (uri?.scheme == "file" && filename.matches(Regex("avatar-[0-9a-f-]+[.]jpg"))) {
+            val file = java.io.File(getApplication<Application>().filesDir,filename)
+            if (file.length() in 1..1048576)
+                doc.put("avatar",android.util.Base64.encodeToString(file.readBytes(),android.util.Base64.NO_WRAP))
+        }
+        return doc
+    }
     suspend fun mergeData(data: org.json.JSONObject, includeSettings: Boolean) {
         val values = data.getJSONObject("preferences")
         if (includeSettings) applyPortable(mutablePreferencesOf(), values)
+        val photo = if (includeSettings && data.has("avatar")) {
+            val encoded = data.getString("avatar")
+            require(encoded.length <= 1400000)
+            val bytes = android.util.Base64.decode(encoded, android.util.Base64.NO_WRAP)
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+            require(bounds.outMimeType == "image/jpeg" && bounds.outWidth in 1..512 && bounds.outHeight in 1..512)
+            val bitmap = requireNotNull(android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size))
+            val file = java.io.File(getApplication<Application>().filesDir,"avatar-${java.util.UUID.randomUUID()}.jpg")
+            file.outputStream().use { check(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,88,it)) }
+            android.net.Uri.fromFile(file).toString()
+        } else null
         val progress = data.getJSONObject("progress")
         val shows = data.getJSONArray("watchlist").objects().map {
             val drama = Drama(it)
@@ -124,6 +152,7 @@ class Store(app: Application) : AndroidViewModel(app) {
         }
         settings.edit {
             if (includeSettings) applyPortable(it, values)
+            if (photo != null) it[picture] = photo
             it[lastMerge] = System.currentTimeMillis()
         }
     }

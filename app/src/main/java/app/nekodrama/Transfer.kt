@@ -22,7 +22,7 @@ import org.json.JSONObject
 
 private const val slot = "manual_exchange_v1"
 val lastMerge = longPreferencesKey("last_manual_merge")
-private val portable = (sectionKeys.values.flatten() + listOf(profileName, avatarTint))
+private val portable = (sectionKeys.values.flatten() + listOf(profileName, avatarTint, cropX, cropY))
     .filterNot { it in listOf(reduced, autoLandscape, fontFile, bufferMode) }
 
 fun transferKey(): String = ByteArray(16).also { SecureRandom().nextBytes(it) }.toByteString().hex()
@@ -55,6 +55,7 @@ fun applyPortable(p: MutablePreferences, values: JSONObject) {
         when (k) {
             customRows -> { require(v is String && v.length <= 32768); p[customRows] = v }
             profileName, rowOrder -> p[stringPreferencesKey(k.name)] = (v as String).take(160)
+            cropX, cropY -> { require(v is Int && v in -100..100); p[intPreferencesKey(k.name)] = v }
             themeKey, accentKey, avatarTint, rowLimit, posterSize, fontChoice, shadeAlpha,
             verticalShift, edgeColor, captionColor, captionPosition, textScale, seekSeconds -> {
                 require(v is Int && v in -6..200)
@@ -145,6 +146,7 @@ fun Exchange(store: Store, prefs: Preferences) {
     Heading("Device transfer")
     Text("Manual encrypted files only. Use the same private code on both devices. Anyone with the code and file can read your data.")
     prefs[lastMerge]?.let { Text("Last import · ${Date(it)}") }
+    Text("Includes watchlist, matching progress, compatible settings and app-managed profile photos. No API keys or playback links.")
     if (status.isNotBlank()) Text(status)
     if (busy) { LinearProgressIndicator(); return }
     if (!paired) {
@@ -169,7 +171,7 @@ fun Exchange(store: Store, prefs: Preferences) {
             runCatching { importer.launch(arrayOf("*/*")) }.onFailure { status="Document picker unavailable." }
         }
         incoming?.let { data ->
-            Option("Replace compatible preferences and profile name",settings) { settings = it }
+            Option("Replace compatible preferences, profile name and included photo",settings) { settings = it }
             Action("Merge watchlist and progress",true) {
                 val include = settings
                 work {
