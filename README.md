@@ -1,4 +1,4 @@
-# NekoDrama 0.5.0
+# NekoDrama 0.6.0
 
 Asian dramas, without the drama.
 
@@ -11,7 +11,8 @@ Install JDK 17, Android SDK platform 35, platform tools and build tools 34.0.0.
 Set ANDROID_HOME or set sdk.dir in an untracked local.properties. From the repository root run
 
 ```sh
-./gradlew testMobileDebugUnitTest testTvDebugUnitTest assembleDebug lintDebug
+python3 ci/native.py
+./gradlew testMobileDebugUnitTest testTvDebugUnitTest assembleDebug lintMobileDebug lintTvDebug
 adb install -r app/build/outputs/apk/mobile/debug/app-mobile-debug.apk
 ```
 
@@ -51,13 +52,10 @@ The earlier Java prototype remains in Git history. Its preferences are not impor
 
 In Settings, select a check to run it manually. The internet test uses
 [Cloudflare Speedtest](https://github.com/cloudflare/speedtest)'s public
-download endpoint over the default network. The first empty GET includes HTTP
-overhead and potentially DNS, TCP and TLS setup. Download throughput uses
-received bytes and elapsed time, including subsequent request overhead.
-Tests stop at the selected 5, 10 or 15 seconds or 64 MiB of payload. Budget
-for extra transport overhead. The rough estimate reserves 30% headroom.
-Results vary with network conditions. Android may hide VPN or underlying
-transport information. There is no packet loss measurement.
+download endpoint over the default network. Default and VPN tests pin the current Android network. Direct requires confirmation
+and an already non-VPN default route. The empty HTTPS GET includes setup.
+Choose 5, 10 or 20 seconds and 64, 256, 512 or 1024 MiB per run. Protocol
+overhead is additional. The suggested bitrate leaves 30% headroom. There is no packet loss measurement.
 
 Extension health validates signatures and API compatibility, compares local
 and current catalogue versions and samples the first media response. Running
@@ -183,8 +181,7 @@ Open a personal direct MP4 or MKV title and select Download for offline viewing.
 Confirm permission and keep the app running. The source must serve a direct
 public HTTPS file on port 443 without redirects. Associated SRT/VTT subtitles
 are saved too. Adaptive playlists, protected streams and provider catalogues
-are streaming-only. A single transfer runs at a time. Interrupted transfers
-must be restarted. Completed files live in private, non-backed-up app storage.
+are streaming-only. A single transfer runs at a time. Pause holds the open transfer in memory. Restart after a lost connection or app exit. Completed files live in private, non-backed-up app storage.
 Library → Downloads plays and removes offline copies. Playback uses the
 local copy automatically until you delete it. Removing the original direct
 stream also deletes its download.
@@ -228,4 +225,17 @@ protection. Metadata, API requests, diagnostics and artwork use normal routing.
 Gateway mode is for authorised HTTPS video served by an external torrent client.
 It requires a VPN for personal links and offers a separate buffer preset and an
 unmetered-network requirement. The external gateway controls its own peer
-traffic and VPN. NekoDrama does not process magnet links or torrent files.
+traffic and VPN. NekoDrama never starts a swarm.
+
+## Local verification in 0.6.0
+
+Under Settings → Extensions on API 26+, inspect a magnet and supply matching
+local metadata, or open a .torrent directly. Choose an authorised local video
+with complete v1 piece boundaries. Media3 reads from the local descriptor
+and verifies each piece before playback. This temporary session is excluded
+from history. No metadata is retrieved from peers and no uploading occurs.
+Android 6 and 7 retain the non-native features. Device tests are still required.
+
+The build helper downloads the pinned FrostWire jlibtorrent 2.1.3.3 AAR
+and Linux x86_64 test JNI from GitHub, checking SHA-256 before installation.
+Use Linux x86_64 for the native parser tests. Notices are in app/src/main/assets/licenses.

@@ -20,7 +20,7 @@ jobs:
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0"'
       - uses: gradle/actions/setup-gradle@v4
       - run: python3 ci/native.py
-      - run: ./gradlew testMobileDebugUnitTest testTvDebugUnitTest assembleDebug
+      - run: ./gradlew testMobileDebugUnitTest testTvDebugUnitTest assembleDebug lintMobileDebug lintTvDebug
       - run: |
           for flavor in mobile tv; do
             python3 ci/layout-isolation.py "$flavor" "app/build/outputs/apk/$flavor/debug/app-$flavor-debug.apk" "$ANDROID_HOME/build-tools/34.0.0/aapt"
