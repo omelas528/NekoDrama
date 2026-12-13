@@ -47,10 +47,18 @@ fun Art(show: Drama, hero: Boolean, modifier: Modifier, image: String? = null) {
 }
 
 @Composable
-fun Spotlight(shows: List<Drama>, select: (Drama) -> Unit) {
+fun Spotlight(shows: List<Drama>, select: (Drama) -> Unit, rotate: Boolean) {
+    val state = rememberLazyListState()
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(rotate, shows.size, focused) {
+        if (rotate && !focused && shows.size > 1) while (true) {
+            delay(10000)
+            if (!state.isScrollInProgress) state.animateScrollToItem((state.firstVisibleItemIndex + 1) % shows.size)
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = maxWidth * .975f
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyRow(Modifier.onFocusChanged { focused = it.hasFocus }, state = state, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(shows, key = { it.id }) { show ->
                 Box(Modifier.width(width)) { Feature(show) { select(show) } }
             }
@@ -79,7 +87,7 @@ fun PosterRow(name: String, shows: List<Drama>, select: (Drama) -> Unit) {
     Heading(name)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(shows, key = { it.id }) { show ->
-            Poster(show, Modifier.width(if (LocalTV.current) 136.dp else 114.dp), select)
+            Poster(show, Modifier.width(listOf(if (LocalTV.current) 136.dp else 114.dp, 100.dp, 160.dp)[LocalPoster.current]), select)
         }
     }
 }

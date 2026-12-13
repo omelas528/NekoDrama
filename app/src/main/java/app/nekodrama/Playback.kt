@@ -260,6 +260,17 @@ fun Playback(item: Title, resume: Boolean, subtitles: Boolean, tv: Boolean, pref
                     else -> false
                 }
             }.focusable(tv)) {
+            val face = captionFace(prefs)
+            val subtitleStyle = remember(face, prefs) {
+                val colors = listOf(NativeColor.WHITE, 0xfff9e2af.toInt(), 0xfff5c2e7.toInt(), 0xffa6e3a1.toInt())
+                val edge = when {
+                    prefs[shadow] == true -> CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+                    prefs[captionOutline] != false -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
+                    else -> CaptionStyleCompat.EDGE_TYPE_NONE
+                }
+                CaptionStyleCompat(colors[choice(prefs[captionColor], colors.size)], captionBackground(prefs),
+                    NativeColor.TRANSPARENT, edge, if (prefs[edgeColor] == 1) NativeColor.WHITE else NativeColor.BLACK, face)
+            }
             AndroidView(factory = { context ->
                 PlayerView(context).apply {
                     useController = false
@@ -270,14 +281,11 @@ fun Playback(item: Title, resume: Boolean, subtitles: Boolean, tv: Boolean, pref
                     subtitleView?.apply {
                         setApplyEmbeddedStyles(false)
                         setFractionalTextSize(.053f * captionScale(prefs[textScale]) / 100)
-                        setBottomPaddingFraction(listOf(.08f, .16f, .24f)[choice(prefs[captionPosition], 3)])
-                        val color = listOf(NativeColor.WHITE, 0xfff9e2af.toInt(), 0xfff5c2e7.toInt(), 0xffa6e3a1.toInt())
-                        setStyle(CaptionStyleCompat(color[choice(prefs[captionColor], color.size)],
-                            if (prefs[captionBox] != false) 0xb31e1e2e.toInt() else NativeColor.TRANSPARENT,
-                            NativeColor.TRANSPARENT, if (prefs[captionOutline] != false) CaptionStyleCompat.EDGE_TYPE_OUTLINE else CaptionStyleCompat.EDGE_TYPE_NONE, NativeColor.BLACK, Typeface.DEFAULT))
+                        setBottomPaddingFraction((listOf(.08f, .16f, .24f)[choice(prefs[captionPosition], 3)] + (prefs[verticalShift] ?: 0) / 100f).coerceIn(.02f,.45f))
                     }
                 }
             }, modifier = Modifier.fillMaxSize(), update = { view ->
+                view.subtitleView?.setStyle(subtitleStyle)
                 view.subtitleView?.setPadding(0, 0, 0, if (visible && !locked)
                     (110 * view.resources.displayMetrics.density).toInt() else 0)
                 view.resizeMode = listOf(AspectRatioFrameLayout.RESIZE_MODE_FIT,

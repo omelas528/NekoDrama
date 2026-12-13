@@ -125,6 +125,12 @@ fun DeviceCard(prefs: Preferences,store: Store) {
         }
         Text(a.why,color=quiet,style=MaterialTheme.typography.bodySmall)
     }
-    if(selected.isNotEmpty()) Action("Apply recommended settings",true) {store.apply(selected.toList());selected=emptySet()}
+    var confirm by remember { mutableStateOf(false) }
+    if (selected.isNotEmpty()) Action("Apply recommended settings",true) { confirm = true }
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false },
+        title = { Text("Apply ${selected.size} recommendations?") },
+        text = { Text("Only selected settings change. Advertised capabilities do not verify playback. VPN settings stay unchanged.") },
+        confirmButton = { Action("Apply",true) { store.apply(selected.toList()); selected=emptySet(); confirm=false } },
+        dismissButton = { Action("Cancel") { confirm=false } })
     if(prefs[previousAdvice]!=null) Action("Restore previous settings") { store.restore() }
 }

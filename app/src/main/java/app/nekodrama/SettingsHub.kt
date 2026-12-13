@@ -49,6 +49,7 @@ private val sections = listOf(
     listOf(Section("VPN & streaming","Media binding and torrent gateways",Icons.Default.Lock),
         Section("Diagnostics","Device, network and provider checks",Icons.Default.Search),
         Section("Storage","Manage playback progress",Icons.Default.Delete),
+        Section("Device transfer","Pair, export or merge encrypted backups",Icons.Default.Settings),
         Section("About","Version and acknowledgements",Icons.Default.Info))
 )
 
@@ -86,7 +87,7 @@ fun SettingsHub(open: (String) -> Unit) {
 }
 
 @Composable
-fun PalettePicker(label: String, names: List<String>, key: Preferences.Key<Int>, prefs: Preferences, store: Store) {
+fun PalettePicker(label: String, names: List<String>, key: Preferences.Key<Int>, prefs: Preferences, draft: Draft) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         Action("$label    ·    ${names[choice(prefs[key],names.size)]}   ▾", modifier=Modifier.fillMaxWidth()) { expanded=true }
@@ -95,7 +96,7 @@ fun PalettePicker(label: String, names: List<String>, key: Preferences.Key<Int>,
                 DropdownMenuItem(text={ Text(name) },leadingIcon={
                     val tone = if (key==themeKey) scheme(i).background else accent(prefs[themeKey],i)
                     Box(Modifier.size(22.dp).background(tone,RoundedCornerShape(8.dp)).border(1.dp,quiet,RoundedCornerShape(8.dp)))
-                },onClick={ store.number(key,i); expanded=false })
+                },onClick={ draft.change(prefs,key,i); expanded=false })
             }
         }
     }
@@ -105,14 +106,17 @@ fun PalettePicker(label: String, names: List<String>, key: Preferences.Key<Int>,
 fun SubtitlePreview(prefs: Preferences) {
     Box(Modifier.fillMaxWidth().height(156.dp)) {
         FrameArt(3,Modifier.fillMaxSize())
-        val offset = listOf(12,25,38)[choice(prefs[captionPosition],3)]
+        val offset = listOf(12,25,38)[choice(prefs[captionPosition],3)] + (prefs[verticalShift] ?: 0)
         val size = (16f * captionScale(prefs[textScale])/100).sp
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom=offset.dp)
-            .background(if (prefs[captionBox]!=false) Color(0xb31e1e2e) else Color.Transparent).padding(4.dp)) {
+            .background(Color(captionBackground(prefs))).padding(4.dp)) {
             val sample = "Asian dramas, without the drama."
-            if (prefs[captionOutline]!=false) Text(sample, color=Color.Black, fontSize=size,
+            val family = androidx.compose.ui.text.font.FontFamily(captionFace(prefs))
+            val edge = if (prefs[edgeColor] == 1) Color.White else Color.Black
+            if (prefs[shadow] == true) Text(sample,Modifier.offset(2.dp,2.dp),color=edge,fontFamily=family,fontSize=size)
+            else if (prefs[captionOutline]!=false) Text(sample, color=edge,fontFamily=family, fontSize=size,
                 style=LocalTextStyle.current.copy(drawStyle=androidx.compose.ui.graphics.drawscope.Stroke(width=4f)))
-            Text(sample,fontSize=size,color=listOf(Color.White,Color(0xfff9e2af),Color(0xfff5c2e7),Color(0xffa6e3a1))[choice(prefs[captionColor],4)])
+            Text(sample,fontFamily=family,fontSize=size,color=listOf(Color.White,Color(0xfff9e2af),Color(0xfff5c2e7),Color(0xffa6e3a1))[choice(prefs[captionColor],4)])
         }
     }
 }

@@ -92,6 +92,20 @@ private fun App(store: Store) {
             if (show != null) chooseShow(show) else open(item)
         }
     }
+    val draft = remember { Draft() }
+    var leave by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun guard(action: () -> Unit) {
+        if (draft.pending == null) action() else leave = action
+    }
+    if (leave != null) AlertDialog(onDismissRequest = { leave = null },
+        title = { Text("Unsaved changes") }, text = { Text("Save changes to $section before leaving?") },
+        confirmButton = { Action("Save changes", true) {
+            draft.pending?.let { store.saveSection(section, it) }
+            draft.discard(); leave?.invoke(); leave = null
+        } }, dismissButton = { Column {
+            Action("Keep editing") { leave = null }
+            Action("Discard changes") { draft.discard(); leave?.invoke(); leave = null }
+        } })
     fun navigate(index: Int) {
         if (index != 5) section = ""
         selected = null
@@ -108,7 +122,7 @@ private fun App(store: Store) {
             selected != null -> navigate(page)
             page == 6 -> navigate(2)
             page == 4 -> navigate(5)
-            page == 5 && section.isNotEmpty() -> section = ""
+            page == 5 && section.isNotEmpty() -> guard { section = "" }
             page == 5 -> navigate(3)
             else -> navigate(0)
         }
@@ -160,7 +174,7 @@ private fun App(store: Store) {
         return
     }
     val homeScroll = rememberLazyListState()
-    CompositionLocalProvider(LocalTV provides tv, LocalReduced provides (prefs[reduced] ?: tv)) {
+    CompositionLocalProvider(LocalTV provides tv, LocalReduced provides (prefs[reduced] ?: tv), LocalPoster provides choice(prefs[posterSize],3)) {
         val content: @Composable () -> Unit = {
             key(page, selected, adding, drama?.id, section) {
                 if (page == 0 && detail == null && drama == null && !adding) {
@@ -178,7 +192,7 @@ private fun App(store: Store) {
                             }
                             Text("Asian dramas, without the drama.", color = quiet)
                         }
-                        if (prefs[homeKey("Spotlight")] != false) item("hero") { Spotlight(ordered.take(5), chooseShow) }
+                        if (prefs[homeKey("Spotlight")] != false) item("hero") { Spotlight(ordered.take(5), chooseShow, prefs[rotate] == true && !LocalReduced.current) }
                         if (prefs[homeKey("Continue watching")] != false) item("history") { history() }
                         items(categories, key = { it }) { category ->
                             val limit = (prefs[rowLimit] ?: 20).coerceIn(4, 60)
@@ -291,8 +305,8 @@ private fun App(store: Store) {
                         else -> {
                             if (section.isEmpty()) SettingsHub { if (it == "Extensions") navigate(4) else section = it }
                             else {
-                                Action("‹  Settings") { section = "" }
-                                Settings(prefs, tv, store, section)
+                                Action("‹  Settings") { guard { section = "" } }
+                                Settings(draft.pending ?: prefs, tv, store, section, draft)
                                 if (section == "Diagnostics") {
                                     Action(if (samples) "Hide diagnostic samples" else "Show diagnostic samples") { store.toggle(showSamples, !samples) }
                                     if (samples) Shelf("Playback samples", Samples.titles(rows), open)
@@ -304,7 +318,7 @@ private fun App(store: Store) {
             }
         }
         val tab = when (page) { 6 -> 2; 4,5 -> 3; else -> page }
-        DeviceLayout(tab, ::navigate, prefs, content)
+        DeviceLayout(tab, { index -> guard { navigate(index) } }, prefs, content)
     }
 }
 

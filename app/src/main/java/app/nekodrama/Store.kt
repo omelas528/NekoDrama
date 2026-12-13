@@ -27,6 +27,7 @@ interface Library {
     @Delete suspend fun unwatch(watch: Watch)
     @Query("SELECT * FROM Title ORDER BY updated DESC")
     fun observe(): Flow<List<Title>>
+    @Query("SELECT * FROM Title") suspend fun snapshotRows(): List<Title>
     @Upsert suspend fun put(item: Title)
     @Delete suspend fun delete(item: Title)
     @Query("UPDATE Title SET position=0, duration=0, watched=0, hidden=0")
@@ -101,6 +102,36 @@ class Store(app: Application) : AndroidViewModel(app) {
                     android.net.Uri.parse(it), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             }
         }
+    }
+    suspend fun exportData() = snapshot(options.first(), rows.first(), watches.first())
+    suspend fun mergeData(data: org.json.JSONObject, includeSettings: Boolean) {
+        val values = data.getJSONObject("preferences")
+        if (includeSettings) applyPortable(mutablePreferencesOf(), values)
+        val progress = data.getJSONObject("progress")
+        val shows = data.getJSONArray("watchlist").objects().map {
+            val drama = Drama(it)
+            require(drama.id > 0)
+            Watch(drama.id, it.toString())
+        }
+        db.withTransaction {
+            shows.forEach { dao.importWatch(it) }
+            dao.snapshotRows().forEach { local ->
+                progress.optJSONObject(progressId(local))?.let { remote ->
+                    val merged = mergeProgress(local, remote)
+                    if (local != merged) dao.put(merged)
+                }
+            }
+        }
+        settings.edit {
+            if (includeSettings) applyPortable(it, values)
+            it[lastMerge] = System.currentTimeMillis()
+        }
+    }
+    fun saveSection(section: String, snapshot: Preferences) {
+        viewModelScope.launch { settings.edit { mergeSection(it, snapshot, section) } }
+    }
+    fun name(value: String) {
+        viewModelScope.launch { settings.edit { it[profileName] = value.trim().take(40) } }
     }
     fun filter(value: Filters) {
         viewModelScope.launch { settings.edit { it[filterKey] = value.encode() } }

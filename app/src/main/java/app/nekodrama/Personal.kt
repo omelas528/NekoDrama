@@ -45,6 +45,10 @@ fun Profile(store: Store, prefs: Preferences, settings: () -> Unit) {
         } catch (_: Exception) { message = "Choose an image from a local document provider." }
     }
     Avatar(prefs, Modifier.size(100.dp))
+    var name by remember(prefs[profileName]) { mutableStateOf(prefs[profileName].orEmpty()) }
+    OutlinedTextField(name, { name = it.take(40) }, singleLine = true, label = { Text("Profile name") })
+    if (name != prefs[profileName].orEmpty()) Action("Save name") { store.name(name) }
+    if (prefs[picture] != null) Action("Remove picture") { store.photo(null) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Action("Choose picture") {
             try { picker.launch(arrayOf("image/*")) }
