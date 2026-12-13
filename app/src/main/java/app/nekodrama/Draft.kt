@@ -10,15 +10,16 @@ val verticalShift = intPreferencesKey("caption_offset")
 val profileName = stringPreferencesKey("profile_name")
 val posterSize = intPreferencesKey("poster_size")
 val rotate = booleanPreferencesKey("hero_rotation")
-val sectionKeys = mapOf(
-    "Appearance" to listOf(themeKey, accentKey, reduced),
-    "Home" to listOf(blFirst, rowOrder, rowLimit, posterSize, rotate) +
+val sectionKeys by lazy {
+    mapOf("Appearance" to listOf(themeKey, accentKey, reduced),
+    "Home" to listOf(customRows, blFirst, rowOrder, rowLimit, posterSize, rotate) +
         (homeRows + listOf("Spotlight", "Continue watching")).map(::homeKey),
     "Subtitles" to listOf(fontChoice, fontFile, edgeColor, shadeAlpha, shadow, verticalShift, captionColor, captionOutline,
         captions, captionBox, captionPosition, textScale),
     "Playback" to listOf(autoSource, bufferMode, autoResume, autoLandscape, seekSeconds)
 )
 
+}
 class Draft {
     var pending by mutableStateOf<Preferences?>(null)
         private set
@@ -41,3 +42,16 @@ fun mergeSection(target: MutablePreferences, source: Preferences, section: Strin
 }
 
 val LocalPoster = compositionLocalOf { 0 }
+
+val customRows = stringPreferencesKey("home_custom_rows")
+data class CustomShelf(val title: String, val filters: Filters, val saved: Boolean)
+
+fun shelves(p: Preferences): List<CustomShelf> = runCatching {
+    org.json.JSONArray(p[customRows] ?: "[]").objects().take(8).map {
+        CustomShelf(it.getString("title").take(36), decodeFilters(it.getString("filter")), it.getBoolean("saved"))
+    }
+}.getOrDefault(emptyList())
+
+fun encodeShelves(rows: List<CustomShelf>): String = org.json.JSONArray(rows.map {
+    org.json.JSONObject().put("title",it.title).put("filter",it.filters.encode()).put("saved",it.saved)
+}).toString()

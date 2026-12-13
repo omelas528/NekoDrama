@@ -53,6 +53,7 @@ fun applyPortable(p: MutablePreferences, values: JSONObject) {
     for (k in portable) {
         val v = values.opt(k.name) ?: continue
         when (k) {
+            customRows -> { require(v is String && v.length <= 32768); p[customRows] = v }
             profileName, rowOrder -> p[stringPreferencesKey(k.name)] = (v as String).take(160)
             themeKey, accentKey, avatarTint, rowLimit, posterSize, fontChoice, shadeAlpha,
             verticalShift, edgeColor, captionColor, captionPosition, textScale, seekSeconds -> {

@@ -203,6 +203,11 @@ private fun App(store: Store) {
                                 else -> PosterRow(category, seeds.filter { it.category == category }.take(limit), chooseShow)
                             }
                         }
+                        itemsIndexed(shelves(prefs), key = { index, _ -> "custom-$index" }) { _, shelf ->
+                            val source = if (shelf.saved) savedShows else seeds
+                            val titles = remember(source, shelf, active) { shelf.filters.select(source, active.flatMap { it.entries }) }
+                            PosterRow(shelf.title, titles.take((prefs[rowLimit] ?: 20).coerceIn(4,60)), chooseShow)
+                        }
                         item("footer") { Credit(); Action("＋  Add a stream", true) { adding = true } }
                     }
                 } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())

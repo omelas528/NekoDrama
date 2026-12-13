@@ -13,6 +13,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import okhttp3.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONObject
 import java.security.KeyStore
@@ -58,9 +60,15 @@ internal class Vault(context: Context) {
 
 private val services = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
     .callTimeout(12,java.util.concurrent.TimeUnit.SECONDS).build()
-private fun readJson(url: HttpUrl): JSONObject {
+private fun readJson(url: HttpUrl, body: JSONObject? = null): JSONObject {
     require(url.isHttps && url.host in setOf("api.themoviedb.org","api.mdblist.com","api.tvmaze.com"))
-    return services.newCall(Request.Builder().url(url).build()).execute().use { response ->
+    val request = Request.Builder().url(url)
+    if (body != null) {
+        require(url.host == "api.mdblist.com")
+        request.post(body.toString().toRequestBody("application/json".toMediaType()))
+    }
+    val client = if (body == null) services else services.newBuilder().retryOnConnectionFailure(false).build()
+    return client.newCall(request.build()).execute().use { response ->
         if (!response.isSuccessful) throw Status(response.code)
         val source = requireNotNull(response.body).source()
         require(!source.request(2_000_001))
@@ -122,9 +130,19 @@ fun Integrations(section: String, store: Store) {
     if (section=="Tracking") {
         var page by remember { mutableIntStateOf(0) }
         Text("MDBList → Library",color=pink)
-        Text("One-way import. Only IMDb IDs are sent to TVmaze to match shows. Existing entries and local viewing history are preserved.")
+        Text("Manual import. Only IMDb IDs are sent to TVmaze to match shows. Existing entries and local viewing history are preserved.")
         if (!vault.has("MDBList")) Text("Set up MDBList in Integrations first.")
         else {
+            if (!busy) TrackingWrites(store) { change ->
+                run {
+                    val url = "https://api.mdblist.com/${change.action.path}".toHttpUrl().newBuilder()
+                        .addQueryParameter("apikey",vault.read("MDBList"))
+                    if (change.action == Mutation.PAUSE) url.addQueryParameter("min_progress","100")
+                    val result = readJson(url.build(), change.payload())
+                    if (result.optInt("not_found",0) > 0) "No matching MDBList title."
+                    else "MDBList responded. Check your account for the updated state."
+                }
+            }
             Action("Import watchlist · page ${page+1}", true) {
                 run {
                     val list = watchlist(vault.read("MDBList"),page)

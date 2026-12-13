@@ -67,6 +67,7 @@ fun Settings(prefs: Preferences, tv: Boolean, store: Store, section: String, dra
         }
     }
     if (section == "Home") Group("Home") {
+        CustomShelves(prefs, draft)
         Cycle("Poster size", posterSize, listOf("Standard","Small","Large"))
         Option("Rotate hero every 10 seconds", prefs[rotate] == true) { draft.change(prefs, rotate, it) }
         Text("Rotation pauses on focus and is disabled with reduced effects.", color = quiet)
@@ -144,4 +145,29 @@ fun Settings(prefs: Preferences, tv: Boolean, store: Store, section: String, dra
         text = { Text("All resume points will be removed. Your saved titles will stay in the library.") },
         confirmButton = { Action("Clear", true) { store.clear(); prompt = false } },
         dismissButton = { Action("Cancel") { prompt = false } })
+}
+
+@Composable
+fun CustomShelves(p: Preferences, draft: Draft) {
+    var name by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(false) }
+    val rows = remember(p) { shelves(p) }
+    fun update(items: List<CustomShelf>) = draft.change(p, customRows, encodeShelves(items))
+    Heading("Custom shelves")
+    Text("Apply filters in Search first. New shelves copy those genres, regions, dates and sorting.", color = quiet)
+    OutlinedTextField(name, { name = it.take(36) }, singleLine = true, label = { Text("Shelf name") })
+    Option("Use watchlist instead of curated catalogue",saved) { saved = it }
+    if (name.isNotBlank() && rows.size < 8) Action("Create shelf") {
+        update(rows + CustomShelf(name.trim(), decodeFilters(p[filterKey]), saved))
+        name = ""
+    }
+    rows.forEachIndexed { i, row ->
+        Heading(row.title)
+        if (name.isNotBlank()) Action("Rename to ${name.trim()}") {
+            update(rows.toMutableList().apply { this[i] = row.copy(title = name.trim()) })
+            name = ""
+        }
+        if (i > 0) Action("Move up") { update(rows.toMutableList().apply { java.util.Collections.swap(this,i,i-1) }) }
+        Action("Remove shelf") { update(rows.filterIndexed { index,_ -> index != i }) }
+    }
 }
