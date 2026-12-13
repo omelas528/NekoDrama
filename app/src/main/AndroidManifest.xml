@@ -1,0 +1,9 @@
+<manifest xmlns:tools="http://schemas.android.com/tools" xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-sdk tools:overrideLibrary="com.frostwire.jlibtorrent"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <application android:label="NekoDrama" android:theme="@style/AppTheme" android:fullBackupContent="false" android:dataExtractionRules="@xml/backup" android:icon="@drawable/cat" android:allowBackup="false" android:usesCleartextTraffic="false">
+        <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
+        </activity>
+    </application>
+</manifest>

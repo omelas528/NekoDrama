@@ -1,0 +1,81 @@
+name: Android debug
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0"'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: python3 ci/native.py
+      - run: ./gradlew testMobileDebugUnitTest testTvDebugUnitTest assembleDebug lintMobileDebug lintTvDebug
+      - run: |
+          for flavor in mobile tv; do
+            python3 ci/layout-isolation.py "$flavor" "app/build/outputs/apk/$flavor/debug/app-$flavor-debug.apk" "$ANDROID_HOME/build-tools/34.0.0/aapt"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NekoDrama-mobile
+          path: app/build/outputs/apk/mobile/debug/app-mobile-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NekoDrama-tv
+          path: app/build/outputs/apk/tv/debug/app-tv-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/test*DebugUnitTest/
+
+  layouts:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/android-app'
+    needs: debug
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - form: phone
+            flavor: mobile
+            image: system-images;android-35;google_apis;x86_64
+          - form: tv
+            flavor: tv
+            image: system-images;android-34;android-tv;x86
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: NekoDrama-${{ matrix.flavor }}
+          path: apk
+      - name: Verify navigation and local library
+        env:
+          IMAGE: ${{ matrix.image }}
+          FLAVOR: ${{ matrix.flavor }}
+          FORM: ${{ matrix.form }}
+        run: bash ci/layout-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layout-${{ matrix.form }}
+          path: layout/
