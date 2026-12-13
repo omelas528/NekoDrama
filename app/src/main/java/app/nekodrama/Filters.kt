@@ -77,21 +77,18 @@ private fun Chips(labels: List<String>, selected: Set<String>, update: (Set<Stri
 }
 
 @Composable
-fun Discover(seeds: List<Drama>, active: List<Pack>, raw: String?, store: Store, choose: (Drama) -> Unit) {
+fun Discover(seeds: List<Drama>, active: List<Pack>, raw: String?, store: Store, choose: (Drama) -> Unit, query: String) {
     val applied = remember(raw) { decodeFilters(raw) }
     var f by remember(raw) { mutableStateOf(applied) }
     var advanced by remember { mutableStateOf(false) }
-    var live by remember { mutableStateOf<List<Drama>>(emptyList()) }
-    var status by remember { mutableStateOf("") }
-    var job by remember { mutableStateOf<Job?>(null) }
-    val scope = rememberCoroutineScope()
-    val pool = (seeds + live).distinctBy { it.id }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Action("All regions", f.regions.isEmpty()) { f = f.copy(regions = emptySet()); if (f.valid) store.filter(f) }
-        Action(if (advanced) "Close filters" else "Filters & sort", advanced || applied != Filters()) { advanced = !advanced }
+    val pool = seeds
+    Action(if (advanced) "Close filters" else "Filters & sort", advanced || applied != Filters()) {
+        if (advanced) f = applied
+        advanced = !advanced
     }
-    Chips(countries.keys.toList(), f.regions) { f = f.copy(regions = it); if (f.valid) store.filter(f) }
     if (advanced) {
+        Heading("Regions")
+        Chips(countries.keys.toList(), f.regions) { f = f.copy(regions = it) }
         Heading("Content type")
         Chips(listOf("BL","GL") + pool.map { it.data.string("type") }.filter { it.isNotBlank() } + f.types, f.types) { f = f.copy(types = it) }
         Heading("Genres")
@@ -115,26 +112,11 @@ fun Discover(seeds: List<Drama>, active: List<Pack>, raw: String?, store: Store,
         Text("Unknown values are excluded when required by a filter.", color = quiet)
     }
     if (f != Filters()) Action("Reset filters") { f = Filters(); store.filter(f) }
-    val selection = applied.select(pool, active.flatMap { it.entries })
-    if (selection.isEmpty()) Text("No matching shows. Reset filters or enable a matching provider.")
-    PosterRow("Discover  ·  ${selection.size}", selection, choose)
-    if (job?.isActive == true) Action("Cancel schedule") { job?.cancel(); job = null; status = "" }
-    else Action("Add today’s TVmaze schedules") {
-        status = "Loading broadcast listings…"
-        val regions = applied.regions.ifEmpty { countries.keys }
-        job = scope.launch {
-            var failures = 0
-            val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-            val shows = regions.flatMap { code ->
-                try { withContext(Dispatchers.IO) { Maze.schedule(code, day) } }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) { failures++; emptyList() }
-            }
-            live = shows.distinctBy { it.id }
-            status = "$day · ${live.size} scheduled shows · $failures regions unavailable"
-            job = null
-        }
-    }
-    if (status.isNotEmpty()) Text(status, color = quiet)
-    Credit()
+    val entries = active.flatMap { it.entries }
+    if (query.isBlank()) {
+        val selection = applied.select(pool, entries)
+        if (selection.isEmpty()) Text("No matching shows. Reset filters or enable a matching provider.")
+        PosterRow("Discover  ·  ${selection.size}", selection, choose)
+        Credit()
+    } else SearchMaze(query, seeds, applied, entries, choose)
 }

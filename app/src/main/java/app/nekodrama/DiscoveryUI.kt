@@ -27,7 +27,7 @@ fun Credit(link: String = "https://www.tvmaze.com/") {
 
 @Composable
 fun Art(show: Drama, hero: Boolean, modifier: Modifier, image: String? = null) {
-    Box(modifier.clip(RoundedCornerShape(if (hero) 22.dp else 14.dp))) {
+    Box(modifier.clip(RoundedCornerShape(if (hero) 22.dp else 10.dp))) {
         FrameArt(show.id, Modifier.fillMaxSize())
         val url = image ?: if (hero) show.backdrop ?: show.poster else show.poster
         if (url != null) AsyncImage(model = url, contentDescription = null,
@@ -40,7 +40,7 @@ fun Art(show: Drama, hero: Boolean, modifier: Modifier, image: String? = null) {
 @Composable
 fun Spotlight(shows: List<Drama>, select: (Drama) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val width = maxWidth * .94f
+        val width = maxWidth * .975f
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(shows, key = { it.id }) { show ->
                 Box(Modifier.width(width)) { Feature(show) { select(show) } }
@@ -52,11 +52,13 @@ fun Spotlight(shows: List<Drama>, select: (Drama) -> Unit) {
 @Composable
 fun Feature(show: Drama, click: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().height(if (LocalTV.current) 240.dp else 255.dp)
+    Box(Modifier.fillMaxWidth().height(if (LocalTV.current) 286.dp else 336.dp)
         .onFocusChanged { focused = it.isFocused }.clickable(onClick = click)) {
-        Art(show, true, Modifier.fillMaxSize())
+        Art(show, true, Modifier.fillMaxSize(), if (LocalTV.current) show.backdrop else show.poster ?: show.backdrop)
+        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(Brush.verticalGradient(
+            listOf(Color.Transparent,Color.Transparent,Color(0xc011111b)))))
         Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
-            Text("IN THE SPOTLIGHT", color = Color(0xfff5c2e7), fontSize = 11.sp, letterSpacing = 2.sp)
+            Text(show.tags.take(3).joinToString("  •  ").uppercase().ifBlank { "IN THE SPOTLIGHT" }, color = Color(0xfff5c2e7), fontSize = 11.sp, letterSpacing = 2.sp)
             Text(show.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 27.sp, lineHeight = 32.sp)
             Text(show.info, color = Color.White)
         }
@@ -68,11 +70,11 @@ fun Feature(show: Drama, click: () -> Unit) {
 fun PosterRow(name: String, shows: List<Drama>, select: (Drama) -> Unit) {
     if (shows.isEmpty()) return
     Heading(name)
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(shows, key = { it.id }) { show ->
             var focus by remember { mutableStateOf(false) }
             val tv = LocalTV.current
-            Column(Modifier.width(if (tv) 148.dp else 126.dp)
+            Column(Modifier.width(if (tv) 136.dp else 114.dp)
                 .onFocusChanged { focus = it.isFocused }.clickable { select(show) }) {
                 Art(show, false, Modifier.fillMaxWidth().aspectRatio(2f / 3f)
                     .border(3.dp, if (focus) pink else Color.Transparent, RoundedCornerShape(14.dp)))
@@ -85,7 +87,7 @@ fun PosterRow(name: String, shows: List<Drama>, select: (Drama) -> Unit) {
 }
 
 @Composable
-fun SearchMaze(query: String, seeds: List<Drama>, select: (Drama) -> Unit) {
+fun SearchMaze(query: String, seeds: List<Drama>, filters: Filters, entries: List<Episode>, select: (Drama) -> Unit) {
     var error by remember(query) { mutableStateOf("") }
     var results by remember(query) { mutableStateOf<List<Drama>?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -97,7 +99,7 @@ fun SearchMaze(query: String, seeds: List<Drama>, select: (Drama) -> Unit) {
         delay(450)
         try {
             val found = withContext(Dispatchers.IO) { Maze.search(query) }
-            results = (seeds.filter { it.original.contains(query.trim(), true) } +
+            results = (seeds.filter { it.original.contains(query.trim(), true) || it.title.contains(query.trim(), true) } +
                 found.map { drama -> seeds.find { it.id == drama.id } ?: drama }).distinctBy { it.id }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = messageFor(e) }
@@ -108,8 +110,11 @@ fun SearchMaze(query: String, seeds: List<Drama>, select: (Drama) -> Unit) {
             Action("Retry") { error = ""; attempt++ }
         }
         results == null -> LinearProgressIndicator()
-        results!!.isEmpty() -> Text("No TVmaze results.")
-        else -> PosterRow("TVmaze results · ${results!!.size}", results!!, select)
+        else -> {
+            val matches = filters.select(results.orEmpty(), entries)
+            if (matches.isEmpty()) Text("No results with these filters.")
+            else PosterRow("Results · ${matches.size}", matches, select)
+        }
     }
     Credit()
 }
@@ -134,7 +139,7 @@ fun DramaPage(show: Drama, watch: Watch?, store: Store, active: List<Pack>, cata
     Art(show, true, Modifier.fillMaxWidth().height(195.dp), full?.backdrop)
     Heading(show.title)
     if (show.original.isNotBlank()) Text(show.original, color = pink)
-    Text(listOf(countries[show.country] ?: show.country, show.premiered, show.tags.joinToString(" • "))
+    Text(listOf(countries[show.country] ?: show.country, show.year?.toString().orEmpty(), show.tags.joinToString(" • "))
         .filter(String::isNotBlank).joinToString("  ·  "), color = quiet)
     Action(if (watch == null) "＋  Watchlist" else "✓  Remove from watchlist", true) {
         store.watch(watch ?: Watch(show.id, show.data.toString()), watch == null)
@@ -176,7 +181,7 @@ fun DramaPage(show: Drama, watch: Watch?, store: Store, active: List<Pack>, cata
 
                     val available = matches.filter { it.season == season && it.episode == ep.number }
                         .mapNotNull { source -> catalog.find { it.url == source.stream } }
-                    Text(listOf(ep.airDate, if (available.isEmpty()) "No source" else "${available.size} available").joinToString("   ·   "), color = quiet, fontSize = 13.sp)
+                    Text(listOf(ep.airDate.take(4), if (available.isEmpty()) "No source" else "${available.size} available").joinToString("   ·   "), color = quiet, fontSize = 13.sp)
                     available.forEach { title ->
                         val pack = active.find { SIGNED + it.id == title.category }
                         val label = if (title.watched) "✓ Replay" else if (title.position > 0) "Resume ${clock(title.position)}" else "Play"

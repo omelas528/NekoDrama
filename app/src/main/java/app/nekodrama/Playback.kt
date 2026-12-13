@@ -66,10 +66,11 @@ private fun Fullscreen(activity: Activity, tv: Boolean, landscape: Boolean) {
 
 private fun buildPlayer(activity: Activity, item: Title, metrics: Metrics, resume: Boolean,
     subtitles: Boolean, tv: Boolean, prefs: Preferences, hosts: Set<String>?): ExoPlayer {
-    val media = MediaItem.Builder().setUri(secureUrl(item.url))
+    val local = downloadable(item) && activity.offline(item).isFile
+    val media = MediaItem.Builder().setUri(if (local) Uri.fromFile(activity.offline(item)) else Uri.parse(secureUrl(item.url)))
     if (item.subtitle.isNotEmpty()) {
-        val uri = Uri.parse(secureUrl(item.subtitle))
-        val mime = if (uri.path.orEmpty().endsWith(".srt", true)) MimeTypes.APPLICATION_SUBRIP else MimeTypes.TEXT_VTT
+        val uri = if (local) Uri.fromFile(activity.caption(item)) else Uri.parse(secureUrl(item.subtitle))
+        val mime = if (Uri.parse(item.subtitle).path.orEmpty().endsWith(".srt", true)) MimeTypes.APPLICATION_SUBRIP else MimeTypes.TEXT_VTT
         media.setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(uri)
             .setMimeType(mime).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()))
     }
@@ -86,7 +87,7 @@ private fun buildPlayer(activity: Activity, item: Title, metrics: Metrics, resum
                     .setBufferDurationsMs(min, max, 1500, 3000).build())
             }
         }
-        .setMediaSourceFactory(DefaultMediaSourceFactory(source))
+        .setMediaSourceFactory(DefaultMediaSourceFactory(if (local) androidx.media3.datasource.FileDataSource.Factory() else source))
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .setHandleAudioBecomingNoisy(true)
         .build().apply {

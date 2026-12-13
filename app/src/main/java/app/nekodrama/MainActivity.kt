@@ -55,22 +55,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val tabs = listOf("Home","Discover","Search","Library","Extensions")
-private val puzzle = ImageVector.Builder("Extensions", 24.dp, 24.dp, 24f, 24f).apply {
-    path(fill = SolidColor(Color.Black)) {
-        moveTo(4f, 4f); horizontalLineTo(9f)
-        curveTo(8f, 0f, 16f, 0f, 15f, 4f)
-        horizontalLineTo(20f); verticalLineTo(9f)
-        curveTo(24f, 8f, 24f, 16f, 20f, 15f)
-        verticalLineTo(20f); horizontalLineTo(15f)
-        curveTo(16f, 15f, 8f, 15f, 9f, 20f)
-        horizontalLineTo(4f); verticalLineTo(15f)
-        curveTo(9f, 16f, 9f, 8f, 4f, 9f)
-        close()
-    }
-}.build()
-private val icons = listOf(Icons.Default.Home, Icons.Default.Star, Icons.Default.Search,
-    Icons.Default.Favorite, puzzle)
+private val tabs = listOf("Home","Search","Library","Profile")
+private val icons = listOf(Icons.Default.Home, Icons.Default.Search, Icons.Default.Favorite, Icons.Default.Person)
 
 @Composable
 private fun App(store: Store, television: Boolean) {
@@ -122,6 +108,9 @@ private fun App(store: Store, television: Boolean) {
             drama != null -> drama = null
             adding -> adding = false
             selected != null -> navigate(page)
+            page == 6 -> navigate(2)
+            page == 4 -> navigate(5)
+            page == 5 -> navigate(3)
             else -> navigate(0)
         }
     }
@@ -151,17 +140,15 @@ private fun App(store: Store, television: Boolean) {
                         Image(painterResource(R.drawable.brand), null, Modifier.size(if (tv) 44.dp else 38.dp))
                         Text("NekoDrama", Modifier.weight(1f), fontSize = if (tv) 24.sp else 22.sp,
                             fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp, color = pink)
-                        if (tv) Action("Settings", page == 5) { navigate(5) }
-                        else IconButton(onClick = { navigate(5) }) { Icon(Icons.Default.Settings, "Settings") }
                     }
                     if (detail == null && drama == null && !adding && page > 0)
-                        Heading(tabs.getOrNull(page) ?: "Settings")
+                        Heading(tabs.getOrNull(page) ?: when(page) { 4 -> "Extensions"; 6 -> "Downloads"; else -> "Settings" })
                     when {
                         drama != null -> DramaPage(drama!!, watches.find { it.id == drama?.id }, store,
                             active, catalog, { drama = null }, { playing = it })
                         adding -> AddForm(null, catalog, { adding = false }) {
                             store.save(it)
-                            navigate(3)
+                            navigate(2)
                         }
                         detail != null -> {
                             Action("‹  Back") { navigate(page) }
@@ -175,15 +162,16 @@ private fun App(store: Store, television: Boolean) {
                                 Action(if (detail.saved) "Unsave" else "Save") { store.save(detail.copy(saved = !detail.saved)) }
                             }
                             if (detail.position > 0) Action("Start over") { playing = detail.copy(position = 0) }
-                            if (detail.category in genres) Action(if (confirm) "Confirm removal" else "Remove stream") {
-                                if (confirm) { store.remove(detail); navigate(page) } else confirm = true
+                            DownloadButton(detail, store.downloads)
+                            if (detail.category in genres && store.downloads.current != detail.url) Action(if (confirm) "Confirm removal" else "Remove stream") {
+                                if (confirm) { store.downloads.remove(detail); store.remove(detail); navigate(page) } else confirm = true
                             }
                         }
                         page == 0 -> {
                             Text("Asian dramas, without the drama.", color = quiet)
                             val ordered = if (prefs[blFirst] == true) seeds.sortedByDescending { it.category == "BL" } else seeds
-                            Spotlight(ordered.take(5), chooseShow)
-                            history()
+                            if (prefs[homeKey("Spotlight")] != false) Spotlight(ordered.take(5), chooseShow)
+                            if (prefs[homeKey("Continue watching")] != false) history()
                             val categories = if (prefs[blFirst] == true) homeRows.sortedByDescending { it == "BL" } else homeRows
                             categories.filter { prefs[homeKey(it)] != false }.forEach { category ->
                                 when (category) {
@@ -197,17 +185,12 @@ private fun App(store: Store, television: Boolean) {
                             Action("＋  Add a stream", true) { adding = true }
                         }
                         page == 1 -> {
-                            Discover(seeds, active, prefs[filterKey], store, chooseShow)
-                            Action("＋  Add a stream", true) { adding = true }
-                        }
-                        page == 2 -> {
                             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(),
                                 trailingIcon = if (query.isEmpty()) null else ({ IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "Clear search") } }),
                                 placeholder = { Text("Titles or TVmaze") }, leadingIcon = { Icon(Icons.Default.Search, null) }, shape = RoundedCornerShape(18.dp), singleLine = true)
-                            SearchMaze(query, seeds, chooseShow)
+                            Discover(seeds, active, prefs[filterKey], store, chooseShow, query)
                             val matches = catalog.filterBy(query, null).filter { it.category != SAMPLE }
-                            if (matches.isEmpty()) Text("No local matches.")
-                            else {
+                            if (matches.isNotEmpty() && query.isNotBlank()) {
                                 Heading("Local results  ·  ${matches.size}")
                                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                                     val columns = (maxWidth / 166.dp).toInt().coerceIn(1, 5)
@@ -224,7 +207,8 @@ private fun App(store: Store, television: Boolean) {
                                 }
                             }
                         }
-                        page == 3 -> {
+                        page == 2 -> {
+                            Action("Downloads   ›", true) { navigate(6) }
                             PosterRow("Watchlist", savedShows, chooseShow)
                             if (savedShows.isNotEmpty()) Credit()
                             val saved = catalog.filter { it.saved && it.category != SAMPLE }
@@ -235,13 +219,32 @@ private fun App(store: Store, television: Boolean) {
                             if (finished.isNotEmpty()) Shelf("Watched", finished, open)
                             Action("＋  Add a stream", true) { adding = true }
                         }
+                        page == 3 -> Profile(store, prefs) { navigate(5) }
+                        page == 6 -> {
+                            Action("‹  Library") { navigate(2) }
+                            val downloads = store.downloads
+                            val offline = remember(rows, downloads.revision) {
+                                Direct.titles(rows).filter { downloadable(it) && context.offline(it).isFile }
+                            }
+                            catalog.find { it.url == downloads.current }?.let { DownloadButton(it, downloads) }
+                            if (offline.isEmpty()) Text("Open a personal MP4 or MKV stream to download it here.", color = quiet)
+                            offline.forEach { item ->
+                                Heading(item.name)
+                                Text("${context.offline(item).length()/1048576} MiB · Offline", color = quiet)
+                                Action("▶  Play offline", true) { playing = item }
+                                DownloadButton(item, downloads)
+                            }
+                        }
                         page == 4 -> {
+                            Action("‹  Settings") { navigate(5) }
                             Heading("Personal streams")
                             Text("Add your own authorized MP4, MKV, HLS or DASH link. Links stay on this device.", color = quiet)
                             Action("＋  Add a stream", true) { adding = true }
                             ExtensionManager(store, installed, verified, rows, open)
                         }
                         else -> {
+                            Action("‹  Profile") { navigate(3) }
+                            Action("Extensions   ›", true, Modifier.fillMaxWidth()) { navigate(4) }
                             Settings(prefs, tv, store)
                             Action(if (samples) "Hide diagnostic samples" else "Show diagnostic samples") { store.toggle(showSamples, !samples) }
                             if (samples) Shelf("Playback samples", Samples.titles(rows), open)
@@ -250,7 +253,8 @@ private fun App(store: Store, television: Boolean) {
                 }
             }
         }
-        if (tv) TVLayout(page, ::navigate, content) else PhoneLayout(page, ::navigate, content)
+        val tab = when (page) { 6 -> 2; 4,5 -> 3; else -> page }
+        if (tv) TVLayout(tab, ::navigate, content) else PhoneLayout(tab, ::navigate, prefs, content)
     }
 }
 
@@ -265,7 +269,7 @@ private fun TVLayout(page: Int, navigate: (Int) -> Unit, content: @Composable ()
             Spacer(Modifier.height(26.dp))
             tabs.forEachIndexed { index, name ->
                 Action(name, page == index, Modifier.fillMaxWidth()
-                    .then(if (index == page.coerceIn(0,4)) Modifier.focusRequester(initial) else Modifier)) { navigate(index) }
+                    .then(if (index == page.coerceIn(0,3)) Modifier.focusRequester(initial) else Modifier)) { navigate(index) }
             }
         }
         Box(Modifier.weight(1f)) { content() }
@@ -274,7 +278,7 @@ private fun TVLayout(page: Int, navigate: (Int) -> Unit, content: @Composable ()
 }
 
 @Composable
-private fun PhoneLayout(page: Int, navigate: (Int) -> Unit, content: @Composable () -> Unit) {
+private fun PhoneLayout(page: Int, navigate: (Int) -> Unit, prefs: androidx.datastore.preferences.core.Preferences, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp)) { content() }
         Row(Modifier.fillMaxWidth().background(panel).padding(vertical = 5.dp)) {
@@ -283,7 +287,7 @@ private fun PhoneLayout(page: Int, navigate: (Int) -> Unit, content: @Composable
                 Column(Modifier.weight(1f).selectable(page == index, role = Role.Tab) { navigate(index) }
                     .heightIn(min = 56.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center) {
-                    Icon(icons[index], null, Modifier.size(22.dp), tint = tint)
+                    if (index == 3) Avatar(prefs, Modifier.size(23.dp)) else Icon(icons[index], null, Modifier.size(22.dp), tint = tint)
                     Text(name, fontSize = 11.sp, maxLines = 1, color = tint, overflow = TextOverflow.Ellipsis)
                 }
             }

@@ -76,8 +76,19 @@ private suspend fun speed(seconds: Int): String {
 
 @Suppress("DEPRECATION")
 private fun device(context: Context) = buildString {
+    val manager = context.getSystemService(android.app.ActivityManager::class.java)
+    val memory = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+    val mib = memory.totalMem / 1048576
+    appendLine("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
+    appendLine("$mib MiB RAM · ${context.noBackupFilesDir.usableSpace / 1048576} MiB free")
+    appendLine("Recommended buffer · " + bufferSuggestion(mib, manager.isLowRamDevice || memory.lowMemory))
+    appendLine("Recommended quality · Automatic · allow adaptive bitrate")
     appendLine("Advertised capabilities only · actual playback depends on profile, display and source.")
     val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+    if (display != null) {
+        val mode = display.mode
+        appendLine("For manual quality, start at or below ${minOf(mode.physicalHeight, mode.physicalWidth)}p for the active display. Use Fit to preserve framing.")
+    }
     display?.supportedModes?.distinctBy { Triple(it.physicalWidth, it.physicalHeight, it.refreshRate) }?.forEach {
         appendLine("${it.physicalWidth} × ${it.physicalHeight} · ${it.refreshRate} Hz")
     }
@@ -168,7 +179,7 @@ fun Diagnostics(store: Store) {
     else {
         Action("Duration · $seconds s") { seconds = when (seconds) { 5 -> 10; 10 -> 15; else -> 5 } }
         Action("Start download test", true) { runTest { transport(context) + "\n" + speed(seconds) } }
-        Action("Inspect device") { runTest { withContext(Dispatchers.Default) { device(context) } } }
+        Action("Device specs & recommendations") { runTest { withContext(Dispatchers.Default) { device(context) } } }
         Text("Extension health · checks include disabled installations and contact each first media host.")
         if (records.isEmpty()) Text("No extensions installed.", color = quiet)
         else {
@@ -177,4 +188,10 @@ fun Diagnostics(store: Store) {
         }
     }
     if (result.isNotBlank()) Text(result, Modifier.padding(8.dp))
+}
+
+fun bufferSuggestion(mib: Long, constrained: Boolean) = when {
+    constrained || mib < 2048 -> "Low · conserve memory"
+    mib < 4096 -> "Balanced · moderate memory"
+    else -> "Automatic · let Media3 manage buffering"
 }

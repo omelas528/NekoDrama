@@ -81,20 +81,28 @@ private fun choices(tracks: Tracks, type: Int) = buildList {
 fun PlayerPanel(name: String, player: ExoPlayer, metrics: Metrics, rate: Long?, tick: Long,
     tv: Boolean, resize: Int, aspect: (Int) -> Unit, open: (String) -> Unit, close: () -> Unit) {
     val initial = remember { FocusRequester() }
-    Dialog(onDismissRequest = close) {
+    val nested = name != "Settings" && name != "Subtitles"
+    fun back() { if (nested) open("Settings") else close() }
+    Dialog(onDismissRequest = { back() }) {
         CompositionLocalProvider(LocalTV provides tv) {
             Surface(shape = RoundedCornerShape(24.dp), color = base, contentColor = ink) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = pink)
-                        Action("Done", modifier = Modifier.focusRequester(initial), click = close)
+                        Action(if (nested) "Back" else "Done", modifier = Modifier.focusRequester(initial), click = ::back)
                     }
-                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(6.dp),
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(key(name) { rememberScrollState() }).padding(6.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         when (name) {
                             "Settings" -> {
                                 listOf("Quality", "Audio", "Speed", "Statistics").forEach { section ->
-                                    Action(section, modifier = Modifier.fillMaxWidth()) { open(section) }
+                                    val summary = when (section) {
+                                        "Speed" -> "${player.playbackParameters.speed}×"
+                                        "Audio" -> player.audioFormat?.language ?: "Default"
+                                        "Quality" -> if (player.trackSelectionParameters.overrides.values.none { it.type == C.TRACK_TYPE_VIDEO }) "Auto" else "Manual"
+                                        else -> "›"
+                                    }
+                                    Action("$section   ·   $summary", modifier = Modifier.fillMaxWidth()) { open(section) }
                                 }
                                 Text("Aspect ratio", color = pink)
                                 listOf("Fit", "Fill", "Zoom").forEachIndexed { i, label ->

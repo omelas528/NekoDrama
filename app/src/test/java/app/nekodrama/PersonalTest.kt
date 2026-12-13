@@ -1,0 +1,30 @@
+package app.nekodrama
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class PersonalTest {
+    @Test fun personalDownloadsOnly() {
+        val movie = Title("https://example.org/film.MKV?token=x", "Film", "GL")
+        assertTrue(downloadable(movie))
+        assertTrue(downloadable(movie.copy(url="https://example.org/a.mp4")))
+        assertFalse(downloadable(movie.copy(category=SIGNED+"provider")))
+        assertFalse(downloadable(movie.copy(category=SAMPLE)))
+        assertFalse(downloadable(movie.copy(url="https://example.org/live.m3u8?file=x.mp4")))
+        assertFalse(downloadable(movie.copy(url="https://example.org/dash.mpd")))
+    }
+
+    @Test fun rejectErrorPagesAndPartialHeaders() {
+        assertFalse(videoHeader("<html>Not found</html>".toByteArray()))
+        assertFalse(videoHeader(ByteArray(4)))
+        assertTrue(videoHeader("0000ftypisom".toByteArray()))
+        assertTrue(videoHeader(byteArrayOf(26,69,-33,-93) + ByteArray(8)))
+    }
+
+    @Test fun memoryAdviceRespectsLowMemorySignals() {
+        assertTrue(bufferSuggestion(8192,true).startsWith("Low"))
+        assertTrue(bufferSuggestion(1536,false).startsWith("Low"))
+        assertTrue(bufferSuggestion(3072,false).startsWith("Balanced"))
+        assertTrue(bufferSuggestion(8192,false).startsWith("Automatic"))
+    }
+}

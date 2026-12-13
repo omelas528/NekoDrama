@@ -74,12 +74,6 @@ object Maze {
         return get(url.toString()).objects().map { Drama(it.getJSONObject("show")) }
     }
 
-    suspend fun schedule(country: String, date: String): List<Drama> {
-        require(country in countries && validDate(date))
-        return get("https://api.tvmaze.com/schedule?country=$country&date=$date")
-            .objects().mapNotNull { it.optJSONObject("show") }.map(::Drama).distinctBy { it.id }
-    }
-
     suspend fun details(id: Int): ShowInfo {
         val url = "https://api.tvmaze.com/shows/$id"
         val episodes = get("$url/episodes").objects().filter { it.optInt("number") > 0 }.map {

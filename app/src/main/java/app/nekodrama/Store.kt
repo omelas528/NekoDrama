@@ -87,6 +87,20 @@ class Store(app: Application) : AndroidViewModel(app) {
     fun install(record: Installed) { viewModelScope.launch { dao.install(record) } }
     fun uninstall(record: Installed) { viewModelScope.launch { dao.uninstall(record) } }
     fun watch(item: Watch, add: Boolean) { viewModelScope.launch { if (add) dao.watch(item) else dao.unwatch(item) } }
+    val downloads = Downloads(app, viewModelScope)
+    fun photo(uri: String?) {
+        viewModelScope.launch {
+            var old: String? = null
+            settings.edit {
+                old = it[picture]
+                if (uri == null) it.remove(picture) else it[picture] = uri
+            }
+            old?.takeIf { it != uri }?.let {
+                runCatching { getApplication<Application>().contentResolver.releasePersistableUriPermission(
+                    android.net.Uri.parse(it), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            }
+        }
+    }
     fun filter(value: Filters) {
         viewModelScope.launch { settings.edit { it[filterKey] = value.encode() } }
     }

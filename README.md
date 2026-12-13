@@ -1,4 +1,4 @@
-# NekoDrama 0.3.0
+# NekoDrama 0.4.0
 
 Asian dramas, without the drama.
 
@@ -30,7 +30,7 @@ The earlier Java prototype remains in Git history. Its preferences are not impor
 
 * Phones have bottom navigation. TV uses a left rail, directional focus, Select and Back.
   Settings can override TV detection for set-top boxes.
-* Home shows a featured title and viewing history. Discover filters Asian drama,
+* Home shows a featured title and viewing history. Search filters Asian drama,
   BL and GL across five regions. Search filters local media and queries TVmaze.
   See [metadata attribution and matching](METADATA.md). Add a series to your
   watchlist independently of whether you have a source for it.
@@ -41,7 +41,7 @@ The earlier Java prototype remains in Git history. Its preferences are not impor
 * Quality offers automatic or supported tracks exposed by the source. A single
   video track cannot provide additional resolutions. Captions depend on available
   tracks. Container support does not guarantee a device can decode every codec.
-* Open Settings in the header to select Mocha, AMOLED black, Macchiato,
+* Open Profile → Settings to select Mocha, AMOLED black, Macchiato,
   Frappé or Latte. The video overlay retains a dark palette for contrast.
 * Extensions accepts signed, declarative catalogues. Follow the
   [publisher guide](extensions/README.md) to install Open cinema and test DASH.
@@ -143,7 +143,7 @@ JVM tests cover signed manifests, metadata matching, URL validation, filtering,
 diagnostics calculations, player state, progress, track policy and settings.
 The SQLite test applies the upgrade SQL to a populated version-one fixture.
 On pushes to android-app, the layout jobs launch the APK on phone and TV
-emulators, check tab positions, use touch or D-pad to open Discover and save
+emulators, check tab positions, use touch or D-pad to open Search and save
 screenshots plus UI hierarchy dumps.
 For device QA, install on a Galaxy S25 Ultra and BuzzTV G-Series, then check
 
@@ -152,7 +152,7 @@ For device QA, install on a Galaxy S25 Ultra and BuzzTV G-Series, then check
 3. Add an authorized MKV with WebVTT or SRT and check caption switching and error recovery.
 4. Save, relaunch, search and resume. Disable samples, clear progress and remove a direct title.
 
-These physical checks are pending for 0.3.0. Local compilation and unit tests
+These physical checks are pending for 0.4.0. Local compilation and unit tests
 do not verify playback. The public Apple advanced HLS sample listed by the
 Shaka demo includes 3840 × 2160 PQ HEVC variants. Testing samples on a desktop
 does not establish Android decoder support or confirm HDMI output.
@@ -165,8 +165,26 @@ sources, mark watched or hide. Hiding keeps your place until you play again.
 Completion offers a matching next episode where a numbered source exists.
 Progress checkpoints run every five seconds while playing and on pause or exit.
 
-Choose Home rows and BL priority under Settings. Discover stores applied
+Choose Home rows and BL priority under Settings. Search stores applied
 filters locally. Use the same year for both bounds to select a single year.
-Schedule results are temporary. Select Reset filters to restore the full list.
+Select Reset filters to restore the full list.
 The player gear opens quality, speed, audio, aspect ratio and statistics.
 Subtitles stay on the main overlay.
+
+## Profile and offline library
+
+The four tabs are Home, Search, Library and Profile. Choose a profile image
+through Android’s document picker or cycle the cat colours. The app retains
+read permission for the selected image. Profile → Settings → Extensions
+manages signed catalogues and direct links. Settings also controls each Home
+row and provides device-specific recommendations in Diagnostics.
+
+Open a personal direct MP4 or MKV title and select Download for offline viewing.
+Confirm permission and keep the app running. The source must serve a direct
+public HTTPS file on port 443 without redirects. Associated SRT/VTT subtitles
+are saved too. Adaptive playlists, protected streams and provider catalogues
+are streaming-only. A single transfer runs at a time. Interrupted transfers
+must be restarted. Completed files live in private, non-backed-up app storage.
+Library → Downloads plays and removes offline copies. Playback uses the
+local copy automatically until you delete it. Removing the original direct
+stream also deletes its download.
