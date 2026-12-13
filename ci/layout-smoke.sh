@@ -6,7 +6,24 @@ sudo apt-get install -y --no-install-recommends acl libpulse0 libx11-6 libnss3 l
 tools="$ANDROID_HOME/cmdline-tools/latest/bin"
 export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$tools:$PATH"
 timeout 240 sdkmanager "platform-tools" "emulator" "$IMAGE" </dev/null
-echo no | avdmanager create avd -n neko -k "$IMAGE" --force
+export ANDROID_USER_HOME="$HOME/.android"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+echo no | avdmanager create avd -n neko -k "$IMAGE" -p "$ANDROID_AVD_HOME/neko.avd" --force
+# Command-line tools and emulator releases can use different default homes.
+if [[ ! -f "$ANDROID_AVD_HOME/neko.ini" ]]; then
+  test -f "$ANDROID_AVD_HOME/neko.avd/config.ini"
+  printf 'avd.ini.encoding=UTF-8\npath=%s/neko.avd\ntarget=android-%s\n' "$ANDROID_AVD_HOME" "$(cut -d';' -f2 <<<"$IMAGE" | cut -d- -f2)" > "$ANDROID_AVD_HOME/neko.ini"
+fi
+if [[ "$FORM" == tv ]]; then
+  width=1920; height=1080; density=320
+else
+  width=1080; height=2340; density=420
+fi
+config="$ANDROID_AVD_HOME/neko.avd/config.ini"
+sed -i -E '/^hw.lcd.(width|height|density)[[:space:]]*=/d' "$config"
+printf '\nhw.lcd.width=%s\nhw.lcd.height=%s\nhw.lcd.density=%s\n' "$width" "$height" "$density" >> "$config"
+emulator -list-avds | grep -Fx neko
 # This job runs on a disposable GitHub-hosted Ubuntu VM.
 if [[ ! -w /dev/kvm ]]; then
   sudo setfacl -m "u:$USER:rw" /dev/kvm
