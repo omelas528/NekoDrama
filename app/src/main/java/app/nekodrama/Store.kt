@@ -28,7 +28,7 @@ interface Library {
     fun observe(): Flow<List<Title>>
     @Upsert suspend fun put(item: Title)
     @Delete suspend fun delete(item: Title)
-    @Query("UPDATE Title SET position=0, duration=0")
+    @Query("UPDATE Title SET position=0, duration=0, watched=0, hidden=0")
     suspend fun clearProgress()
 }
 
@@ -41,7 +41,12 @@ val upgrade = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) { upgradeSql.forEach { db.execSQL(it) } }
 }
 
-@Database(entities = [Title::class, Repository::class, Installed::class, Watch::class], version = 2, exportSchema = false)
+val cinemaSql = listOf("watched", "hidden").map { "ALTER TABLE Title ADD COLUMN $it INTEGER NOT NULL DEFAULT 0" }
+val cinemaUpgrade = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) { cinemaSql.forEach { db.execSQL(it) } }
+}
+
+@Database(entities = [Title::class, Repository::class, Installed::class, Watch::class], version = 3, exportSchema = false)
 abstract class DatabaseStore : RoomDatabase() {
     abstract fun library(): Library
 }
@@ -57,8 +62,12 @@ val captionBox = booleanPreferencesKey("subtitle_box")
 val autoLandscape = booleanPreferencesKey("auto_landscape")
 
 class Store(app: Application) : AndroidViewModel(app) {
-    private val db = Room.databaseBuilder(app, DatabaseStore::class.java, "library.db").addMigrations(upgrade).build()
+    private val db = Room.databaseBuilder(app, DatabaseStore::class.java, "library.db").addMigrations(upgrade, cinemaUpgrade).build()
     private val dao = db.library()
+    private val writes = kotlinx.coroutines.channels.Channel<suspend () -> Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+    init {
+        viewModelScope.launch { for (write in writes) write() }
+    }
     private val settings = app.preferences
     val options = settings.data
     val rows = dao.observe()
@@ -78,6 +87,9 @@ class Store(app: Application) : AndroidViewModel(app) {
     fun install(record: Installed) { viewModelScope.launch { dao.install(record) } }
     fun uninstall(record: Installed) { viewModelScope.launch { dao.uninstall(record) } }
     fun watch(item: Watch, add: Boolean) { viewModelScope.launch { if (add) dao.watch(item) else dao.unwatch(item) } }
+    fun filter(value: Filters) {
+        viewModelScope.launch { settings.edit { it[filterKey] = value.encode() } }
+    }
     fun number(key: Preferences.Key<Int>, value: Int) {
         viewModelScope.launch { settings.edit { it[key] = value } }
     }
@@ -85,10 +97,10 @@ class Store(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.edit { it[key] = value } }
     }
     fun save(item: Title) {
-        viewModelScope.launch { dao.put(item.copy(updated = System.currentTimeMillis())) }
+        writes.trySend { dao.put(item.copy(updated = System.currentTimeMillis())) }
     }
-    fun remove(item: Title) { viewModelScope.launch { dao.delete(item) } }
-    fun clear() { viewModelScope.launch { dao.clearProgress() } }
+    fun remove(item: Title) { writes.trySend { dao.delete(item) } }
+    fun clear() { writes.trySend { dao.clearProgress() } }
     override fun onCleared() { db.close() }
 }
 

@@ -18,6 +18,7 @@ fun ExtensionManager(store: Store, installed: List<Installed>, verified: List<Pa
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repos by store.repositories.collectAsStateWithLifecycle(initialValue = emptyList())
+    var pending by remember { mutableStateOf<Installed?>(null) }
     var address by remember { mutableStateOf("") }
     var origin by remember { mutableStateOf("") }
     var index by remember { mutableStateOf<SignedIndex?>(null) }
@@ -45,14 +46,23 @@ fun ExtensionManager(store: Store, installed: List<Installed>, verified: List<Pa
             if (pack != null) Action(if (record.enabled) "Disable" else "Enable") {
                 store.install(record.copy(enabled = !record.enabled))
             }
-            Action("Remove") { store.uninstall(record) }
+            Action("Remove") { pending = record }
         }
         if (pack != null && record.enabled) Shelf(pack.name, pack.titles(rows), open)
+    }
+    pending?.let { record ->
+        AlertDialog(onDismissRequest = { pending = null }, title = { Text("Remove ${record.id}?") },
+            text = { Text("Saved progress stays on this device. Reinstall the same provider to use its streams again.") },
+            confirmButton = { Action("Remove") { store.uninstall(record); pending = null } },
+            dismissButton = { Action("Cancel") { pending = null } })
     }
     Heading("Repositories")
     Text("Catalogues contain data only. Check the signing fingerprint with the publisher before trusting a repository.", color = quiet)
     repos.forEach { repo ->
         Text(repo.url)
+        val count = installed.count { it.origin == repo.url }
+        Text("$count installed · pinned SHA-256\n${repo.fingerprint}", color = quiet)
+        if (count > 0) Text("Remove its providers before forgetting this repository.", color = quiet)
         Action("Browse and check updates") { inspect(repo.url) }
         if (installed.none { it.origin == repo.url }) Action("Forget repository") {
             index = null

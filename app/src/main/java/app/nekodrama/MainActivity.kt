@@ -84,7 +84,6 @@ private fun App(store: Store, television: Boolean) {
     val savedShows = remember(watches) { watches.mapNotNull { runCatching { Drama(JSONObject(it.json)) }.getOrNull() } }
     var drama by remember { mutableStateOf<Drama?>(null) }
     val chooseShow: (Drama) -> Unit = { drama = it }
-    var region by rememberSaveable { mutableStateOf<String?>(null) }
     val tv = prefs[tvMode] ?: television
     val samples = prefs[showSamples] ?: true
     val resume = prefs[autoResume] ?: true
@@ -96,13 +95,20 @@ private fun App(store: Store, television: Boolean) {
     val catalog = (providers.flatMap { it.titles(rows) } + active.flatMap { it.titles(rows) }).distinctBy { it.url }
     var page by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
-    var genre by rememberSaveable { mutableStateOf<String?>(null) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var forceResume by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf<Title?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     val detail = catalog.find { it.url == selected }
     val open: (Title) -> Unit = { selected = it.url }
+    val history: @Composable () -> Unit = {
+        ContinueWatching(catalog, active, seeds + savedShows, store, { forceResume = true; playing = it }) { item ->
+            val source = active.episode(item)
+            val show = source?.let { ep -> (seeds + savedShows).find { matchesSource(it, emptyList(), ep.season, ep.episode, ep) } }
+            if (show != null) chooseShow(show) else open(item)
+        }
+    }
     fun navigate(index: Int) {
         selected = null
         drama = null
@@ -123,7 +129,14 @@ private fun App(store: Store, television: Boolean) {
         val title = it
         val hosts = active.find { pack -> title.category == SIGNED + pack.id }?.hosts
         MaterialTheme(colorScheme = palette) {
-            Playback(title, resume, subs, tv, prefs, hosts, store::save) { playing = null }
+            val next = sourcesFor(title, active, catalog, true).firstOrNull()
+            key(title.url) {
+                Playback(title, resume || forceResume, subs, tv, prefs, hosts,
+                    next?.let { episode -> { playing = episode; forceResume = false } }, store::save) {
+                    playing = null
+                    forceResume = false
+                }
+            }
         }
         return
     }
@@ -131,8 +144,8 @@ private fun App(store: Store, television: Boolean) {
         val content: @Composable () -> Unit = {
             key(page, selected, adding, drama?.id) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(horizontal = if (tv) 30.dp else 18.dp, vertical = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    .padding(horizontal = if (tv) 22.dp else 16.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Image(painterResource(R.drawable.brand), null, Modifier.size(if (tv) 44.dp else 38.dp))
@@ -146,7 +159,7 @@ private fun App(store: Store, television: Boolean) {
                     when {
                         drama != null -> DramaPage(drama!!, watches.find { it.id == drama?.id }, store,
                             active, catalog, { drama = null }, { playing = it })
-                        adding -> AddForm(genre, catalog, { adding = false }) {
+                        adding -> AddForm(null, catalog, { adding = false }) {
                             store.save(it)
                             navigate(3)
                         }
@@ -168,46 +181,31 @@ private fun App(store: Store, television: Boolean) {
                         }
                         page == 0 -> {
                             Text("Asian dramas, without the drama.", color = quiet)
-                            val history = catalog.filter { it.position > 0 }.sortedByDescending { it.updated }
-                            Feature(seeds.first()) { chooseShow(seeds.first()) }
-                            Categories(genre) { genre = it; region = null; navigate(1) }
-                            if (history.isNotEmpty()) Shelf("Continue watching", history, open)
-                            PosterRow("Across Asia", seeds, chooseShow)
-                            PosterRow("BL", seeds.filter { it.category == "BL" }, chooseShow)
-                            PosterRow("GL", seeds.filter { it.category == "GL" }, chooseShow)
+                            val ordered = if (prefs[blFirst] == true) seeds.sortedByDescending { it.category == "BL" } else seeds
+                            Spotlight(ordered.take(5), chooseShow)
+                            history()
+                            val categories = if (prefs[blFirst] == true) homeRows.sortedByDescending { it == "BL" } else homeRows
+                            categories.filter { prefs[homeKey(it)] != false }.forEach { category ->
+                                when (category) {
+                                    "Across Asia" -> PosterRow(category, ordered, chooseShow)
+                                    "Your streams" -> Direct.titles(rows).takeIf { it.isNotEmpty() }?.let { Shelf(category, it, open) }
+                                    "Extensions" -> active.forEach { pack -> Shelf(pack.name, pack.titles(rows), open) }
+                                    else -> PosterRow(category, seeds.filter { it.category == category }, chooseShow)
+                                }
+                            }
                             Credit()
-                            if (rows.any { it.category != SAMPLE }) Shelf("Your streams", Direct.titles(rows), open)
-                            active.forEach { pack -> Shelf(pack.name, pack.titles(rows), open) }
-                            if (samples) Shelf("Sample videos", Samples.titles(rows), open)
                             Action("＋  Add a stream", true) { adding = true }
                         }
                         page == 1 -> {
-                            Categories(genre) { genre = it }
-                            Row(Modifier.horizontalScroll(rememberScrollState()).padding(5.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Action("All regions", region == null) { region = null }
-                                countries.forEach { (code, label) -> Action(label, code == region) { region = code } }
-                            }
-                            val selection = seeds.filter { (region == null || region == it.country) &&
-                                (genre == null || genre == genres.first() || genre == it.category) }
-                            if (selection.isEmpty()) {
-                                FrameArt(0, Modifier.fillMaxWidth().height(100.dp))
-                                Text("No curated matches. Try another filter or search TVmaze.")
-                            }
-                            PosterRow("Curated · ${selection.size}", selection, chooseShow)
-                            Credit()
-                            val matches = if (region == null) catalog.filterBy("", genre) else emptyList()
-                            for (category in genres + SAMPLE) {
-                                val items = matches.filter { it.category == category }
-                                if (items.isNotEmpty()) Shelf(category, items, open)
-                            }
+                            Discover(seeds, active, prefs[filterKey], store, chooseShow)
                             Action("＋  Add a stream", true) { adding = true }
                         }
                         page == 2 -> {
                             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(),
-                                placeholder = { Text("Search local titles and TVmaze") }, leadingIcon = { Icon(Icons.Default.Search, null) }, shape = RoundedCornerShape(18.dp), singleLine = true)
+                                trailingIcon = if (query.isEmpty()) null else ({ IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "Clear search") } }),
+                                placeholder = { Text("Titles or TVmaze") }, leadingIcon = { Icon(Icons.Default.Search, null) }, shape = RoundedCornerShape(18.dp), singleLine = true)
                             SearchMaze(query, seeds, chooseShow)
-                            val matches = catalog.filterBy(query, null)
+                            val matches = catalog.filterBy(query, null).filter { it.category != SAMPLE }
                             if (matches.isEmpty()) Text("No local matches.")
                             else {
                                 Heading("Local results  ·  ${matches.size}")
@@ -229,23 +227,25 @@ private fun App(store: Store, television: Boolean) {
                         page == 3 -> {
                             PosterRow("Watchlist", savedShows, chooseShow)
                             if (savedShows.isNotEmpty()) Credit()
-                            val saved = catalog.filter { it.saved }
-                            if (saved.isEmpty()) Text("Save a title to find it here.")
-                            else Shelf("Saved", saved, open)
-                            val recent = catalog.filter { it.position > 0 }.sortedByDescending { it.updated }
-                            if (recent.isNotEmpty()) Shelf("In progress", recent, open)
+                            val saved = catalog.filter { it.saved && it.category != SAMPLE }
+                            if (saved.isEmpty() && savedShows.isEmpty()) Text("Save a title or add a show to your watchlist.")
+                            else if (saved.isNotEmpty()) Shelf("Saved", saved, open)
+                            history()
+                            val finished = catalog.filter { it.watched && it.category != SAMPLE }
+                            if (finished.isNotEmpty()) Shelf("Watched", finished, open)
                             Action("＋  Add a stream", true) { adding = true }
                         }
                         page == 4 -> {
-                            Heading(Direct.label)
+                            Heading("Personal streams")
                             Text("Add your own authorized MP4, MKV, HLS or DASH link. Links stay on this device.", color = quiet)
                             Action("＋  Add a stream", true) { adding = true }
-                            Heading(Samples.label)
-                            Text("Two Blender trailers and an adaptive Shaka Player demo.", color = quiet)
-                            Action(if (samples) "Disable samples" else "Enable samples") { store.toggle(showSamples, !samples) }
                             ExtensionManager(store, installed, verified, rows, open)
                         }
-                        else -> Settings(prefs, tv, store)
+                        else -> {
+                            Settings(prefs, tv, store)
+                            Action(if (samples) "Hide diagnostic samples" else "Show diagnostic samples") { store.toggle(showSamples, !samples) }
+                            if (samples) Shelf("Playback samples", Samples.titles(rows), open)
+                        }
                     }
                 }
             }
@@ -260,12 +260,12 @@ private fun App(store: Store, television: Boolean) {
 private fun TVLayout(page: Int, navigate: (Int) -> Unit, content: @Composable () -> Unit) {
     val initial = remember { FocusRequester() }
     Row(Modifier.safeDrawingPadding().padding(22.dp)) {
-        Column(Modifier.width(170.dp).verticalScroll(rememberScrollState()).padding(8.dp),
+        Column(Modifier.width(156.dp).background(panel, RoundedCornerShape(22.dp)).verticalScroll(rememberScrollState()).padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Spacer(Modifier.height(26.dp))
             tabs.forEachIndexed { index, name ->
                 Action(name, page == index, Modifier.fillMaxWidth()
-                    .then(if (index == 0) Modifier.focusRequester(initial) else Modifier)) { navigate(index) }
+                    .then(if (index == page.coerceIn(0,4)) Modifier.focusRequester(initial) else Modifier)) { navigate(index) }
             }
         }
         Box(Modifier.weight(1f)) { content() }
@@ -287,16 +287,6 @@ private fun PhoneLayout(page: Int, navigate: (Int) -> Unit, content: @Composable
                     Text(name, fontSize = 11.sp, maxLines = 1, color = tint, overflow = TextOverflow.Ellipsis)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun Categories(current: String?, choose: (String?) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        (listOf(null) + genres).forEach { value ->
-            Action(value ?: "All", value == current) { choose(value) }
         }
     }
 }

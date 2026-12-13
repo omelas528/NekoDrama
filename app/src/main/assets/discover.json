@@ -18,7 +18,13 @@
   "countryCode": "KR",
   "category": "",
   "original": "사랑의 불시착",
-  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/219/548119.jpg"
+  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/219/548119.jpg",
+  "status": "Ended",
+  "rating": {
+   "average": 8
+  },
+  "type": "Scripted",
+  "episodeCount": 16
  },
  {
   "id": 52237,
@@ -38,7 +44,13 @@
   "countryCode": "TH",
   "category": "BL",
   "original": "แค่เพื่อนครับเพื่อน",
-  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/370/925568.jpg"
+  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/370/925568.jpg",
+  "status": "Ended",
+  "rating": {
+   "average": 7.9
+  },
+  "type": "Scripted",
+  "episodeCount": 12
  },
  {
   "id": 64662,
@@ -58,7 +70,13 @@
   "countryCode": "TH",
   "category": "GL",
   "original": "ทฤษฎีสีชมพู",
-  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/515/1289898.jpg"
+  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/515/1289898.jpg",
+  "status": "Ended",
+  "rating": {
+   "average": 8
+  },
+  "type": "Scripted",
+  "episodeCount": 12
  },
  {
   "id": 69342,
@@ -78,7 +96,13 @@
   "countryCode": "CN",
   "category": "",
   "original": "偷偷藏不住",
-  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/465/1164887.jpg"
+  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/465/1164887.jpg",
+  "status": "Ended",
+  "rating": {
+   "average": 8
+  },
+  "type": "Scripted",
+  "episodeCount": 25
  },
  {
   "id": 50036,
@@ -99,7 +123,13 @@
   "countryCode": "JP",
   "category": "",
   "original": "今際の国のアリス",
-  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/288/720543.jpg"
+  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/288/720543.jpg",
+  "status": "Ended",
+  "rating": {
+   "average": 7.8
+  },
+  "type": "Scripted",
+  "episodeCount": 22
  },
  {
   "id": 45449,
@@ -120,7 +150,13 @@
   "countryCode": "TW",
   "category": "",
   "original": "想見你",
-  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/231/578280.jpg"
+  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/231/578280.jpg",
+  "status": "Ended",
+  "rating": {
+   "average": null
+  },
+  "type": "Scripted",
+  "episodeCount": 13
  },
  {
   "id": 67633,
@@ -140,7 +176,13 @@
   "countryCode": "KR",
   "category": "",
   "original": "눈물의 여왕",
-  "backdrop": null
+  "backdrop": null,
+  "status": "Ended",
+  "rating": {
+   "average": 6.6
+  },
+  "type": "Scripted",
+  "episodeCount": 16
  },
  {
   "id": 75084,
@@ -161,7 +203,13 @@
   "countryCode": "KR",
   "category": "",
   "original": "선재 업고 튀어",
-  "backdrop": null
+  "backdrop": null,
+  "status": "Ended",
+  "rating": {
+   "average": 6.8
+  },
+  "type": "Scripted",
+  "episodeCount": 16
  },
  {
   "id": 78207,
@@ -181,7 +229,13 @@
   "countryCode": "TH",
   "category": "GL",
   "original": "ใจซ่อนรัก",
-  "backdrop": null
+  "backdrop": null,
+  "status": "Ended",
+  "rating": {
+   "average": null
+  },
+  "type": "Scripted",
+  "episodeCount": 8
  },
  {
   "id": 65351,
@@ -201,7 +255,13 @@
   "countryCode": "TH",
   "category": "GL",
   "original": "23.5 องศาที่โลกเอียง",
-  "backdrop": null
+  "backdrop": null,
+  "status": "Ended",
+  "rating": {
+   "average": null
+  },
+  "type": "Scripted",
+  "episodeCount": 12
  },
  {
   "id": 60025,
@@ -221,7 +281,13 @@
   "countryCode": "KR",
   "category": "BL",
   "original": "시맨틱 에러",
-  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/396/990574.jpg"
+  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/396/990574.jpg",
+  "status": "Ended",
+  "rating": {
+   "average": 7.8
+  },
+  "type": "Scripted",
+  "episodeCount": 8
  },
  {
   "id": 42806,
@@ -242,7 +308,13 @@
   "countryCode": "CN",
   "category": "",
   "original": "陈情令",
-  "backdrop": null
+  "backdrop": null,
+  "status": "Ended",
+  "rating": {
+   "average": 8
+  },
+  "type": "Scripted",
+  "episodeCount": 50
  },
  {
   "id": 64293,
@@ -262,7 +334,13 @@
   "countryCode": "JP",
   "category": "",
   "original": "First Love 初恋",
-  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/434/1085641.jpg"
+  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/434/1085641.jpg",
+  "status": "Ended",
+  "rating": {
+   "average": null
+  },
+  "type": "Scripted",
+  "episodeCount": 9
  },
  {
   "id": 50897,
@@ -282,7 +360,13 @@
   "countryCode": "JP",
   "category": "BL",
   "original": "30歳まで童貞だと魔法使いになれるらしい",
-  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/277/694059.jpg"
+  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/277/694059.jpg",
+  "status": "Ended",
+  "rating": {
+   "average": 8.1
+  },
+  "type": "Scripted",
+  "episodeCount": 12
  },
  {
   "id": 52438,
@@ -302,7 +386,13 @@
   "countryCode": "TW",
   "category": "BL",
   "original": "永遠的第一名",
-  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/289/723134.jpg"
+  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/289/723134.jpg",
+  "status": "Ended",
+  "rating": {
+   "average": 7.3
+  },
+  "type": "Scripted",
+  "episodeCount": 12
  },
  {
   "id": 52218,
@@ -322,7 +412,13 @@
   "countryCode": "TH",
   "category": "",
   "original": "หัวใจรักสี่ดวงดาว",
-  "backdrop": null
+  "backdrop": null,
+  "status": "Ended",
+  "rating": {
+   "average": null
+  },
+  "type": "Scripted",
+  "episodeCount": 16
  },
  {
   "id": 57882,
@@ -342,7 +438,13 @@
   "countryCode": "JP",
   "category": "BL",
   "original": "消えた初恋",
-  "backdrop": null
+  "backdrop": null,
+  "status": "Ended",
+  "rating": {
+   "average": 7.8
+  },
+  "type": "Scripted",
+  "episodeCount": 10
  },
  {
   "id": 65624,
@@ -363,7 +465,13 @@
   "countryCode": "JP",
   "category": "GL",
   "original": "作りたい女と食べたい女",
-  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/433/1084805.jpg"
+  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/433/1084805.jpg",
+  "status": "Ended",
+  "rating": {
+   "average": null
+  },
+  "type": "Scripted",
+  "episodeCount": 30
  },
  {
   "id": 58945,
@@ -383,7 +491,13 @@
   "countryCode": "TW",
   "category": "GL",
   "original": "第一次遇見花香的那刻",
-  "backdrop": null
+  "backdrop": null,
+  "status": "Ended",
+  "rating": {
+   "average": null
+  },
+  "type": "Scripted",
+  "episodeCount": 18
  },
  {
   "id": 78922,
@@ -404,7 +518,13 @@
   "countryCode": "TW",
   "category": "BL",
   "original": "某某",
-  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/531/1327880.jpg"
+  "backdrop": "https://static.tvmaze.com/uploads/images/original_untouched/531/1327880.jpg",
+  "status": "Ended",
+  "rating": {
+   "average": null
+  },
+  "type": "Scripted",
+  "episodeCount": 12
  },
  {
   "id": 71989,
@@ -424,6 +544,12 @@
   "countryCode": "TH",
   "category": "GL",
   "original": "พลูโต นิทาน ดวงดาว ความรัก",
-  "backdrop": null
+  "backdrop": null,
+  "status": "Ended",
+  "rating": {
+   "average": null
+  },
+  "type": "Scripted",
+  "episodeCount": 12
  }
 ]

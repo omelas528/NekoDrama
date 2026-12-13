@@ -26,14 +26,26 @@ fun Credit(link: String = "https://www.tvmaze.com/") {
 }
 
 @Composable
-private fun Art(show: Drama, hero: Boolean, modifier: Modifier, image: String? = null) {
+fun Art(show: Drama, hero: Boolean, modifier: Modifier, image: String? = null) {
     Box(modifier.clip(RoundedCornerShape(if (hero) 22.dp else 14.dp))) {
         FrameArt(show.id, Modifier.fillMaxSize())
         val url = image ?: if (hero) show.backdrop ?: show.poster else show.poster
         if (url != null) AsyncImage(model = url, contentDescription = null,
             contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         if (hero) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-            Color.Transparent, Color(0x2211111b), Color(0xf511111b)))))
+            Color.Transparent, Color(0x1811111b), Color(0x9911111b), Color(0xf511111b)))))
+    }
+}
+
+@Composable
+fun Spotlight(shows: List<Drama>, select: (Drama) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width = maxWidth * .94f
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(shows, key = { it.id }) { show ->
+                Box(Modifier.width(width)) { Feature(show) { select(show) } }
+            }
+        }
     }
 }
 
@@ -127,9 +139,15 @@ fun DramaPage(show: Drama, watch: Watch?, store: Store, active: List<Pack>, cata
     Action(if (watch == null) "＋  Watchlist" else "✓  Remove from watchlist", true) {
         store.watch(watch ?: Watch(show.id, show.data.toString()), watch == null)
     }
-    if (show.summary.isNotBlank()) Text(show.summary, lineHeight = 23.sp)
+    Text(listOfNotNull(show.data.string("status").ifBlank { null }, show.score?.let { "★ $it" },
+        show.count?.let { "$it episodes" }).joinToString("   ·   "), color = quiet)
+    var expanded by remember { mutableStateOf(false) }
+    if (show.summary.isNotBlank()) {
+        Text(show.summary, lineHeight = 21.sp, maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+        Action(if (expanded) "Less" else "Read more") { expanded = !expanded }
+    }
     val aliases = full?.aliases.orEmpty().filter { it != show.title && it != show.original }
-    if (aliases.isNotEmpty()) Text("Also known as  ·  " + aliases.joinToString(" • "), color = quiet)
+    if (expanded && aliases.isNotEmpty()) Text("Also known as  ·  " + aliases.joinToString(" • "), color = quiet)
     Credit(show.link)
     Heading("Episodes")
     when {
@@ -152,16 +170,16 @@ fun DramaPage(show: Drama, watch: Watch?, store: Store, active: List<Pack>, cata
             }
             val episodes = info.episodes.filter { it.season == season }
             episodes.take(limit).forEach { ep ->
-                Column(Modifier.fillMaxWidth().background(panel, RoundedCornerShape(14.dp)).padding(14.dp),
+                Column(Modifier.fillMaxWidth().background(panel, RoundedCornerShape(12.dp)).padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("${ep.number}  ·  ${ep.name}", fontWeight = FontWeight.SemiBold)
-                    Text(ep.airDate, color = quiet)
+
                     val available = matches.filter { it.season == season && it.episode == ep.number }
                         .mapNotNull { source -> catalog.find { it.url == source.stream } }
-                    if (available.isEmpty()) Text("No source", color = quiet, fontSize = 13.sp)
+                    Text(listOf(ep.airDate, if (available.isEmpty()) "No source" else "${available.size} available").joinToString("   ·   "), color = quiet, fontSize = 13.sp)
                     available.forEach { title ->
                         val pack = active.find { SIGNED + it.id == title.category }
-                        val label = if (title.position > 0) "Resume ${clock(title.position)}" else "Play"
+                        val label = if (title.watched) "✓ Replay" else if (title.position > 0) "Resume ${clock(title.position)}" else "Play"
                         Action("$label · ${pack?.name.orEmpty()}", true) { play(title) }
                         if (title.duration > 0) LinearProgressIndicator(
                             progress = { (title.position.toFloat() / title.duration).coerceIn(0f, 1f) },

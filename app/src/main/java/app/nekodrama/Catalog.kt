@@ -16,7 +16,9 @@ data class Title(
     val saved: Boolean = false,
     val position: Long = 0,
     val duration: Long = 0,
-    val updated: Long = 0
+    val updated: Long = 0,
+    @androidx.room.ColumnInfo(defaultValue = "0") val watched: Boolean = false,
+    @androidx.room.ColumnInfo(defaultValue = "0") val hidden: Boolean = false
 )
 
 interface Provider {

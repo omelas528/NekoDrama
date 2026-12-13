@@ -86,7 +86,7 @@ private fun Control(label: String, modifier: Modifier = Modifier, primary: Boole
     val bg = when {
         focus -> Color.White
         primary -> pink
-        else -> panel.copy(.68f)
+        else -> panel.copy(.47f)
     }
     Surface(modifier = modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
         .onFocusChanged { focus = it.isFocused }
@@ -95,6 +95,7 @@ private fun Control(label: String, modifier: Modifier = Modifier, primary: Boole
         shape = CircleShape, border = if (focus) BorderStroke(3.dp, pink) else null) {
         Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
             when (label) {
+                "Settings" -> Icon(Icons.Default.Settings, null)
                 "Back" -> Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
                 "Play" -> Icon(Icons.Default.PlayArrow, null, Modifier.size(34.dp))
                 "Pause" -> Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -139,14 +140,14 @@ private fun Control(label: String, modifier: Modifier = Modifier, primary: Boole
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerChrome(item: Title, player: Player, state: Phase, tick: Long, tv: Boolean,
-    locked: Boolean, seek: Int, focus: FocusRequester, resize: Int, drag: Long?,
+    locked: Boolean, seek: Int, focus: FocusRequester, nextEpisode: (() -> Unit)?, drag: Long?,
     exit: () -> Unit, toggle: () -> Unit, skip: (Int) -> Unit, lock: () -> Unit,
-    cycle: () -> Unit, panel: (String) -> Unit, scrub: (Long?) -> Unit) {
+    panel: (String) -> Unit, scrub: (Long?) -> Unit) {
     val activity = LocalContext.current as Activity
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val overlay = base.copy(alpha = .84f)
+    val overlay = Color.Black.copy(alpha = .65f)
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-        listOf(overlay, base.copy(.18f), base.copy(.2f), overlay)
+        listOf(overlay, Color.Transparent, Color.Transparent, overlay)
     )).safeDrawingPadding().padding(horizontal = if (tv) 30.dp else 14.dp, vertical = 6.dp)) {
         if (locked) {
             Control("Unlock", Modifier.align(Alignment.TopEnd), true, lock)
@@ -221,10 +222,10 @@ fun PlayerChrome(item: Title, player: Player, state: Phase, tick: Long, tv: Bool
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                listOf("Quality", "Subtitles", "Audio", "Speed", "Statistics").forEach { name ->
+                listOf("Subtitles", "Settings").forEach { name ->
                     Control(name) { panel(name) }
                 }
-                Control(listOf("Fit", "Fill", "Zoom")[resize], onClick = cycle)
+                if (state == Phase.Finished && nextEpisode != null) Control("Next episode", onClick = nextEpisode)
             }
         }
     }

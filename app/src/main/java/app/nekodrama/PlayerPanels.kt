@@ -79,7 +79,7 @@ private fun choices(tracks: Tracks, type: Int) = buildList {
 
 @Composable
 fun PlayerPanel(name: String, player: ExoPlayer, metrics: Metrics, rate: Long?, tick: Long,
-    tv: Boolean, close: () -> Unit) {
+    tv: Boolean, resize: Int, aspect: (Int) -> Unit, open: (String) -> Unit, close: () -> Unit) {
     val initial = remember { FocusRequester() }
     Dialog(onDismissRequest = close) {
         CompositionLocalProvider(LocalTV provides tv) {
@@ -92,6 +92,15 @@ fun PlayerPanel(name: String, player: ExoPlayer, metrics: Metrics, rate: Long?, 
                     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(6.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         when (name) {
+                            "Settings" -> {
+                                listOf("Quality", "Audio", "Speed", "Statistics").forEach { section ->
+                                    Action(section, modifier = Modifier.fillMaxWidth()) { open(section) }
+                                }
+                                Text("Aspect ratio", color = pink)
+                                listOf("Fit", "Fill", "Zoom").forEachIndexed { i, label ->
+                                    Action(label, resize == i, Modifier.fillMaxWidth()) { aspect(i); close() }
+                                }
+                            }
                             "Statistics" -> {
                                 val values = remember(tick) { stats(player, metrics, rate) }
                                 values.forEach { (label, value) ->
@@ -142,7 +151,8 @@ fun PlayerPanel(name: String, player: ExoPlayer, metrics: Metrics, rate: Long?, 
                                     Modifier.fillMaxWidth()) { select(null) }
                                 if (list.isEmpty()) Text("No supported tracks available.")
                                 list.forEach { choice ->
-                                    Action((if (choice.selected) "✓  " else "") + choice.label, choice.selected,
+                                    val selected = explicitTrack(auto, choice.selected)
+                                    Action((if (selected) "✓  " else "") + choice.label, selected,
                                         Modifier.fillMaxWidth()) { select(choice) }
                                 }
                             }

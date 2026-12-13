@@ -63,7 +63,7 @@ fun Action(text: String, selected: Boolean, modifier: Modifier = Modifier, click
 
 @Composable
 fun Heading(value: String) {
-    Text(value, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, letterSpacing = (-0.3).sp, modifier = Modifier.padding(top = 8.dp))
+    Text(value, fontWeight = FontWeight.SemiBold, fontSize = if (LocalTV.current) 21.sp else 18.sp, letterSpacing = (-0.3).sp, modifier = Modifier.padding(top = 8.dp))
 }
 
 @Composable
@@ -129,7 +129,7 @@ fun Tile(item: Title, hero: Boolean = false, expanded: Boolean = false, click: (
             Text(item.name, minLines = 2, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, lineHeight = if (hero) 30.sp else 22.sp, fontSize = if (hero) 24.sp else 16.sp)
             val minutes = item.position / 60000
             val seconds = (item.position / 1000 % 60).toString().padStart(2, '0')
-            Text(if (item.position > 0) "Resume  ·  $minutes:$seconds" else
+            Text(if (item.watched) "✓ Watched" else if (item.position > 0) "Resume  ·  $minutes:$seconds" else
                 "▶  " + item.url.substringBefore('?').substringAfterLast('.').uppercase().replace("M3U8", "HLS"),
                 color = pink, fontSize = 13.sp)
             if (item.position > 0 && item.duration > 0) LinearProgressIndicator(

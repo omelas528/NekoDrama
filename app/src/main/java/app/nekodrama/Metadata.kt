@@ -37,7 +37,7 @@ class Drama(val data: JSONObject) {
         category.ifBlank { null }).joinToString("  ·  ")
 }
 
-private fun normalize(value: String) = Normalizer.normalize(value, Normalizer.Form.NFKC)
+fun normalize(value: String) = Normalizer.normalize(value, Normalizer.Form.NFKC)
     .lowercase().filter { it.isLetterOrDigit() }
 
 fun matchesSource(drama: Drama, aliases: List<String>, season: Int, episode: Int, source: Episode): Boolean {
@@ -72,6 +72,12 @@ object Maze {
         val url = "https://api.tvmaze.com/search/shows".toHttpUrl().newBuilder()
             .addQueryParameter("q", query.trim().take(150)).build()
         return get(url.toString()).objects().map { Drama(it.getJSONObject("show")) }
+    }
+
+    suspend fun schedule(country: String, date: String): List<Drama> {
+        require(country in countries && validDate(date))
+        return get("https://api.tvmaze.com/schedule?country=$country&date=$date")
+            .objects().mapNotNull { it.optJSONObject("show") }.map(::Drama).distinctBy { it.id }
     }
 
     suspend fun details(id: Int): ShowInfo {

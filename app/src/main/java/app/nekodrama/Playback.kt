@@ -104,7 +104,7 @@ private fun Player.phaseNow() = phase(playerError != null, playbackState == Play
 
 @Composable
 fun Playback(item: Title, resume: Boolean, subtitles: Boolean, tv: Boolean, prefs: Preferences,
-    hosts: Set<String>?, save: (Title) -> Unit, exit: () -> Unit) {
+    hosts: Set<String>?, nextEpisode: (() -> Unit)?, save: (Title) -> Unit, exit: () -> Unit) {
     val activity = LocalContext.current as Activity
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     Fullscreen(activity, tv, prefs[autoLandscape] ?: true)
@@ -141,7 +141,7 @@ fun Playback(item: Title, resume: Boolean, subtitles: Boolean, tv: Boolean, pref
     }
     fun checkpoint() {
         val pos = checkpointPosition(player.phaseNow(), player.currentPosition, player.duration) ?: return
-        save(item.copy(position = pos, duration = player.duration.coerceAtLeast(0)))
+        save(item.copy(position = pos, watched = player.phaseNow() == Phase.Finished, hidden = false, duration = player.duration.coerceAtLeast(0)))
     }
     DisposableEffect(player, lifecycle) {
         val listener = object : Player.Listener {
@@ -157,6 +157,7 @@ fun Playback(item: Title, resume: Boolean, subtitles: Boolean, tv: Boolean, pref
                     }
                     if (next == Phase.Paused || next == Phase.Finished) checkpoint()
                 }
+                if (events.contains(Player.EVENT_POSITION_DISCONTINUITY) && next == Phase.Paused) checkpoint()
                 tick++
             }
         }
@@ -264,17 +265,19 @@ fun Playback(item: Title, resume: Boolean, subtitles: Boolean, tv: Boolean, pref
                     }
                 }
             }, modifier = Modifier.fillMaxSize(), update = { view ->
+                view.subtitleView?.setPadding(0, 0, 0, if (visible && !locked)
+                    (110 * view.resources.displayMetrics.density).toInt() else 0)
                 view.resizeMode = listOf(AspectRatioFrameLayout.RESIZE_MODE_FIT,
                     AspectRatioFrameLayout.RESIZE_MODE_FILL, AspectRatioFrameLayout.RESIZE_MODE_ZOOM)[resize]
             })
             if (!tv) Gestures(activity, locked, seek, { if (visible) visible = false else wake() },
                 ::skip) { feedback = it; interaction++ }
             if (state == Phase.Loading) CircularProgressIndicator(Modifier.align(Alignment.Center).padding(top = 70.dp).size(28.dp), color = pink)
-            if (visible) PlayerChrome(item, player, state, tick, tv, locked, seek, focus, resize, drag,
-                exit, ::toggle, ::skip, { locked = !locked; wake() }, { resize = (resize + 1) % 3; wake() },
+            if (visible) PlayerChrome(item, player, state, tick, tv, locked, seek, focus, nextEpisode, drag,
+                exit, ::toggle, ::skip, { locked = !locked; wake() },
                 { menu = it; wake() }, { drag = it; wake() })
             if (feedback.isNotEmpty()) Feedback(feedback)
-            menu?.let { PlayerPanel(it, player, metrics, rate, tick, tv) { menu = null; wake() } }
+            menu?.let { PlayerPanel(it, player, metrics, rate, tick, tv, resize, { resize = it }, { menu = it }) { menu = null; wake() } }
         }
     }
 }

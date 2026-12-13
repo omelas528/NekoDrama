@@ -45,12 +45,15 @@ class ExtensionTest {
                 sql.execute("CREATE TABLE Title (url TEXT PRIMARY KEY,name TEXT,category TEXT,subtitle TEXT,saved INTEGER,position INTEGER,duration INTEGER,updated INTEGER)")
                 sql.execute("INSERT INTO Title VALUES ('url','Show','GL','',1,13000,95000,1)")
                 upgradeSql.forEach { sql.execute(it) }
+                cinemaSql.forEach { sql.execute(it) }
                 sql.execute("INSERT INTO Watch VALUES (1,'{}')")
                 sql.execute("INSERT INTO Repository VALUES ('x','pin')")
                 sql.execute("INSERT INTO Installed VALUES ('id','x','doc',1)")
                 val row = sql.executeQuery("SELECT * FROM Title")
                 assertTrue(row.next())
                 assertEquals(13000, row.getInt("position"))
+                assertEquals(0, row.getInt("hidden"))
+                assertEquals(0, row.getInt("watched"))
                 assertEquals(1, row.getInt("saved"))
             }
         }

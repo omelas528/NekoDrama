@@ -118,11 +118,17 @@ private suspend fun health(context: Context, record: Installed, repo: Repository
             ?: return "${local.name} · provider missing from repository · ${now() - start} ms"
         val repoTime = now() - start
         step = "${local.name} · v${local.version} · API 1 · signature valid · ${local.entries.size} entries · media"
+        val change = when {
+            pack.version < local.version -> "Older publisher version · keep the installed copy"
+            pack.version == local.version && pack != local -> "Changed content at same version · contact publisher"
+            pack.version > local.version -> "Update available in Extensions · ${(pack.hosts - local.hosts).size} new hosts"
+            else -> "Up to date"
+        }
         delay(600)
         val t = now()
         request(local.entries.first().stream) { if (it.source().exhausted()) throw IOException() }
         "${local.name} · v${local.version} (repository v${pack.version}) · API 1 compatible · signatures valid\n" +
-            "${local.entries.size} entries · repository ${repoTime} ms · first media byte ${now() - t} ms"
+            "$change · ${if (record.enabled) "Enabled" else "Disabled"}\n${local.entries.size} entries · repository ${repoTime} ms · first media byte ${now() - t} ms"
     } catch (e: CancellationException) { throw e }
     catch (e: Exception) { "${record.id} · $step · ${messageFor(e)} (${now() - start} ms)" }
 }

@@ -49,7 +49,7 @@ fun mediaClient(hosts: Set<String>) = safeClient.newBuilder()
 class Status(val code: Int) : IOException()
 
 suspend fun <T> request(url: String, read: (ResponseBody) -> T): T {
-    val req = Request.Builder().url(publicUrl(url)).header("User-Agent", "NekoDrama/0.2.0 (Android)").build()
+    val req = Request.Builder().url(publicUrl(url)).header("User-Agent", "NekoDrama/0.3.0 (Android)").build()
     return suspendCancellableCoroutine { task ->
         val call = safeClient.newCall(req)
         task.invokeOnCancellation { call.cancel() }

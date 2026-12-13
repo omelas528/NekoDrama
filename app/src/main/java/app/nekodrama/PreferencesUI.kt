@@ -45,6 +45,12 @@ fun Settings(prefs: Preferences, tv: Boolean, store: Store) {
         Cycle("Theme", themeKey, themeNames)
         Option("TV layout", tv) { store.toggle(tvMode, it) }
     }
+    Group("Home") {
+        Option("Prioritise BL", prefs[blFirst] == true) { store.toggle(blFirst, it) }
+        homeRows.forEach { label ->
+            Option(label, prefs[homeKey(label)] != false) { store.toggle(homeKey(label), it) }
+        }
+    }
     Group("Playback") {
         Cycle("Buffer", bufferMode, bufferNames)
         Option("Resume playback", prefs[autoResume] ?: true) { store.toggle(autoResume, it) }
@@ -69,7 +75,7 @@ fun Settings(prefs: Preferences, tv: Boolean, store: Store) {
         Action("Clear progress", true) { prompt = true }
     }
     Diagnostics(store)
-    Text("NekoDrama  ·  0.2.0", color = quiet)
+    Text("NekoDrama  ·  0.3.0", color = quiet)
     if (prompt) AlertDialog(onDismissRequest = { prompt = false }, containerColor = panel,
         title = { Text("Clear viewing progress?") },
         text = { Text("All resume points will be removed. Your saved titles will stay in the library.") },

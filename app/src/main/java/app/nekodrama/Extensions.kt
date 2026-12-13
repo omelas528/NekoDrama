@@ -44,7 +44,7 @@ data class Pack(val id: String, val name: String, val version: Int, val hosts: S
     fun titles(rows: List<Title>) = entries.map { ep ->
         val previous = rows.find { it.url == ep.stream && it.category == SIGNED + id }
         Title(ep.stream, ep.display, SIGNED + id, ep.subtitle, previous?.saved ?: false,
-            previous?.position ?: 0, previous?.duration ?: 0, previous?.updated ?: 0)
+            previous?.position ?: 0, previous?.duration ?: 0, previous?.updated ?: 0, previous?.watched ?: false, previous?.hidden ?: false)
     }
 }
 
