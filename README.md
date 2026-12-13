@@ -1,4 +1,4 @@
-# NekoDrama 0.1.1
+# NekoDrama 0.2.0
 
 Asian dramas, without the drama.
 
@@ -31,15 +31,39 @@ The earlier Java prototype remains in Git history. Its preferences are not impor
 * Phones have bottom navigation. TV uses a left rail, directional focus, Select and Back.
   Settings can override TV detection for set-top boxes.
 * Home shows a featured title and viewing history. Discover filters Asian drama,
-  BL and GL. These categories start empty. Search filters the local catalog.
+  BL and GL across five regions. Search filters local media and queries TVmaze.
+  See [metadata attribution and matching](METADATA.md). Add a series to your
+  watchlist independently of whether you have a source for it.
 * Extensions controls the sample provider and direct link entry. Add a title,
-  category and an authorized HTTPS URL ending in .mp4, .mkv or .m3u8.
+  category and an authorized HTTPS URL ending in .mp4, .mkv, .m3u8 or .mpd.
   Optional sidecar captions use .vtt or .srt. Query strings are supported.
   Open a title to play, resume, save or remove it. Library shows saved and in-progress titles.
 * Quality offers automatic or supported tracks exposed by the source. A single
   video track cannot provide additional resolutions. Captions depend on available
   tracks. Container support does not guarantee a device can decode every codec.
-* Settings controls resume, subtitles, TV layout and progress clearing.
+* Open Settings in the header to select Mocha, AMOLED black, Macchiato,
+  Frappé or Latte. The video overlay retains a dark palette for contrast.
+* Extensions accepts signed, declarative catalogues. Follow the
+  [publisher guide](extensions/README.md) to install Open cinema and test DASH.
+  The approval step pins a publisher key. Verify the fingerprint independently.
+
+## Diagnostics
+
+In Settings, select a check to run it manually. The internet test uses
+[Cloudflare Speedtest](https://github.com/cloudflare/speedtest)'s public
+download endpoint over the default network. The first empty GET includes HTTP
+overhead and potentially DNS, TCP and TLS setup. Download throughput uses
+received bytes and elapsed time, including subsequent request overhead.
+Tests stop at the selected 5, 10 or 15 seconds or 64 MiB of payload. Budget
+for extra transport overhead. The rough estimate reserves 30% headroom.
+Results vary with network conditions. Android may hide VPN or underlying
+transport information. There is no packet loss measurement.
+
+Extension health validates signatures and API compatibility, compares local
+and current catalogue versions and samples the first media response. Running
+all checks includes disabled installations. The device inspector reports
+MediaCodec and display advertisements, including the height advertised at
+maximum width. A decoder listing cannot guarantee sustained playback.
 
 ## Player controls
 
@@ -55,7 +79,15 @@ With controls visible, navigate with the D-pad and activate the highlighted butt
 with Select. Back closes a panel, hides controls during playback, then exits.
 The seek step is configurable in Settings. Panels list the supported tracks for
 the current source. English is preferred when captions are enabled. Subtitle
-size and background apply to text captions on the next playback session.
+size and background, colour, outline and position apply to text captions on the next
+playback session. Automatic uses Media3 defaults. Low, Balanced and High
+use target buffering windows of 6–15, 18–40 and 40–90 seconds. Actual amounts
+depend on bitrate, memory and available content.
+
+The player prefers hardware decoders with fallback. H.264, HEVC, VP9, AV1,
+HDR10, HDR10+, HLG and Dolby Vision require compatible containers, profiles,
+platform decoders and display paths. Source HDR metadata does not prove display
+output. The app does not force an HDR signal or upscale SDR to HDR.
 
 ### Measurements and TV display modes
 
@@ -75,7 +107,10 @@ display, and never forces HDR. Verify real output with the TV's signal display.
 
 ### Upgrading
 
-The application ID, Room schema and existing DataStore keys are unchanged.
+The application ID and existing DataStore keys are unchanged. Room migration
+1 → 2 adds repository, installation and watchlist tables alongside Title.
+Per-episode progress uses a unique stream URL. Changing a URL starts a new
+progress entry.
 Use the same debug signing key as the installed APK for an in-place update.
 If Android reports incompatible signatures, retain the old installation to
 protect its data. Fresh GitHub runners generate their own debug keys.
@@ -87,12 +122,13 @@ Store exposes Room rows and DataStore preferences as flows. Media3 ExoPlayer
 uses OkHttp for HTTPS media. Playback checkpoints run every five seconds and
 on pause or exit for known durations. Live streams may not support seeking.
 
-Provider implementations ship with the app. No downloaded executable code,
+The provider interpreter ships with the app. No downloaded executable code,
 scraping, accounts, analytics, ad SDKs, paid backend or subscription is required.
 Only use trusted media hosts. A playlist can request other HTTPS resources.
 Users control the direct provider. URLs, including query parameters, are stored
 in the app's private Room database without application-level encryption.
-Avoid sensitive URLs. Requests go directly to the media hosts.
+Avoid sensitive URLs. Media requests go directly to media hosts. TVmaze supplies
+metadata and artwork. Repository inspection contacts the address you supply.
 
 ## Sample sources and verification
 
@@ -102,8 +138,12 @@ The sample catalog links to the W3C-hosted Blender Foundation trailers
 [Shaka Player Angel One HLS demo](https://storage.googleapis.com/shaka-demo-assets/angel-one-hls/hls.m3u8).
 Media is streamed from the hosts. Availability can change.
 
-JVM tests cover provider isolation, metadata, URLs, filtering, player state,
-progress, track selection policy and settings validation.
+JVM tests cover signed manifests, metadata matching, URL validation, filtering,
+diagnostics calculations, player state, progress, track policy and settings.
+The SQLite test applies the upgrade SQL to a populated version-one fixture.
+On pushes to android-app, the layout jobs launch the APK on phone and TV
+emulators, check tab positions, use touch or D-pad to open Discover and save
+screenshots plus UI hierarchy dumps.
 For device QA, install on a Galaxy S25 Ultra and BuzzTV G-Series, then check
 
 1. Phone and TV launchers, rotation, safe areas, D-pad focus, on-screen keyboard and Back.
@@ -111,4 +151,7 @@ For device QA, install on a Galaxy S25 Ultra and BuzzTV G-Series, then check
 3. Add an authorized MKV with WebVTT or SRT and check caption switching and error recovery.
 4. Save, relaunch, search and resume. Disable samples, clear progress and remove a direct title.
 
-These device checks are pending. Local compilation and unit tests do not verify playback.
+These physical checks are pending for 0.2.0. Local compilation and unit tests
+do not verify playback. The public Apple advanced HLS sample listed by the
+Shaka demo includes 3840 × 2160 PQ HEVC variants. Testing samples on a desktop
+does not establish Android decoder support or confirm HDMI output.

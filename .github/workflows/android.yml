@@ -30,3 +30,39 @@ jobs:
         with:
           name: unit-test-reports
           path: app/build/reports/tests/testDebugUnitTest/
+
+  layouts:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/android-app'
+    needs: debug
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - form: phone
+            image: system-images;android-35;google_apis;x86_64
+          - form: tv
+            image: system-images;android-34;android-tv;x86
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: NekoDrama-debug
+          path: apk
+      - name: Launch and navigate to Discover
+        env:
+          IMAGE: ${{ matrix.image }}
+          FORM: ${{ matrix.form }}
+        run: bash ci/layout-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layout-${{ matrix.form }}
+          path: layout/
