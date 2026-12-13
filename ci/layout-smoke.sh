@@ -2,7 +2,7 @@
 set -euo pipefail
 mkdir -p layout
 sudo apt-get update -qq
-sudo apt-get install -y --no-install-recommends acl libpulse0 libx11-6 libnss3 libxcomposite1 libxcursor1 libxi6 libxtst6 libxrandr2 libxkbcommon0 libxkbcommon-x11-0 libgl1 libegl1 libasound2t64
+sudo apt-get install -y --no-install-recommends acl ffmpeg libpulse0 libx11-6 libnss3 libxcomposite1 libxcursor1 libxi6 libxtst6 libxrandr2 libxkbcommon0 libxkbcommon-x11-0 libgl1 libegl1 libasound2t64
 tools="$ANDROID_HOME/cmdline-tools/latest/bin"
 export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$tools:$PATH"
 timeout 240 sdkmanager "platform-tools" "emulator" "$IMAGE" </dev/null
@@ -54,6 +54,9 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 adb install -r apk/app-debug.apk
+if [[ "$FORM" == phone ]]; then
+  ffmpeg -loglevel error -f lavfi -i color=c=purple:s=320x180:r=12 -t 60 -c:v libx264 -pix_fmt yuv420p fixture.mp4
+fi
 python3 ci/migration.py seed
 adb shell am start -W -n app.nekodrama/.MainActivity
 capture() {
@@ -73,7 +76,7 @@ python3 - <<'PY'
 from xml.etree import ElementTree as ET
 import re,subprocess,os
 root=ET.parse("layout/home.xml")
-tabs=["Home","Discover","Search","Library","Extensions"]
+tabs=["Home","Search","Library","Profile"]
 def bounds(label):
     n=next(n for n in root.iter("node") if label in (n.get("text"),n.get("content-desc")))
     x,y,r,b=map(int,re.findall(r"\d+",n.get("bounds")))
@@ -82,13 +85,44 @@ def bounds(label):
 centres=[bounds(label) for label in tabs]
 print("Navigation positions:",centres)
 if os.environ["FORM"]=="tv":
-    assert len(set(y for x,y in centres))==5
+    assert len(set(y for x,y in centres))==4
     for key in ["KEYCODE_DPAD_DOWN","KEYCODE_DPAD_CENTER"]:
         subprocess.run(["adb","shell","input","keyevent",key],check=True)
 else:
-    assert len(set(x for x,y in centres))==5
+    assert len(set(x for x,y in centres))==4
     subprocess.run(["adb","shell","input","tap",*map(str,centres[1])],check=True)
 PY
-capture discover 'All regions'
+capture search "Filters"
+tap_label() {
+  python3 - "$1" "$2" <<'END'
+from xml.etree import ElementTree as ET
+import re, subprocess, sys
+nodes = ET.parse("layout/" + sys.argv[1] + ".xml").iter("node")
+node = next(n for n in nodes if n.get("text","").startswith(sys.argv[2]))
+x,y,r,b = map(int,re.findall(r"\d+",node.get("bounds")))
+subprocess.run(["adb","shell","input","tap",str((x+r)//2),str((y+b)//2)],check=True)
+END
+}
+if [[ "$FORM" == phone ]]; then
+  tap_label search Filters
+  capture filters Regions
+  tap_label filters Profile
+  capture profile "Choose picture"
+  tap_label profile Settings
+  capture settings Extensions
+  tap_label settings Extensions
+  capture extensions "Personal streams"
+  tap_label extensions Library
+  capture library Downloads
+  tap_label library Downloads
+  capture downloads "Play offline"
+  tap_label downloads "▶"
+  sleep 12
+  adb shell input keyevent KEYCODE_HOME
+  sleep 3
+else
+  adb shell input keyevent KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_CENTER
+  capture profile "Choose picture"
+fi
 adb shell pidof app.nekodrama
 python3 ci/migration.py verify
