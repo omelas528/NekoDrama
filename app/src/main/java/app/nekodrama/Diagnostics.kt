@@ -32,7 +32,7 @@ fun bandwidthHint(mbps: Double): String {
     }
 }
 
-private fun transport(context: Context): String {
+internal fun transport(context: Context): String {
     val cm = context.getSystemService(ConnectivityManager::class.java)
     val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return "Active transport unavailable"
     return buildList {
@@ -45,37 +45,8 @@ private fun transport(context: Context): String {
 }
 
 private fun now() = SystemClock.elapsedRealtime()
-private const val SPEED = "https://speed.cloudflare.com/__down?bytes="
-private suspend fun speed(seconds: Int): String {
-    val t = now()
-    request(SPEED + "0") { require(it.source().exhausted()) }
-    val latency = now() - t
-    val start = now()
-    val cap = 64L * 1024 * 1024
-    val count = java.util.concurrent.atomic.AtomicLong()
-    withTimeoutOrNull(seconds * 1000L) {
-        while (count.get() < cap) {
-            val before = count.get()
-            request(SPEED + minOf(cap - before, 8_388_608)) { body ->
-                val buffer = ByteArray(32 * 1024)
-                val stream = body.byteStream()
-                while (count.get() < cap && now() - start < seconds * 1000L) {
-                    val n = stream.read(buffer, 0, minOf(buffer.size.toLong(), cap - count.get()).toInt())
-                    if (n < 0) break
-                    count.addAndGet(n.toLong())
-                }
-            }
-            if (count.get() == before && now() - start < seconds * 1000L) throw IOException()
-        }
-    }
-    val time = now() - start
-    val rate = throughput(count.get(), time) ?: return "No data received. Retry with a longer test."
-    return String.format(Locale.US, "%.2f Mb/s · %.2f MiB in %.2f s\nEmpty HTTPS GET · %d ms\n%s · 30%% headroom",
-        rate, count.get() / 1048576.0, time / 1000.0, latency, bandwidthHint(rate))
-}
-
 @Suppress("DEPRECATION")
-private fun device(context: Context) = buildString {
+fun advancedSpecs(context: Context) = buildString {
     val manager = context.getSystemService(android.app.ActivityManager::class.java)
     val memory = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
     val mib = memory.totalMem / 1048576
@@ -89,8 +60,8 @@ private fun device(context: Context) = buildString {
         val mode = display.mode
         appendLine("For manual quality, start at or below ${minOf(mode.physicalHeight, mode.physicalWidth)}p for the active display. Use Fit to preserve framing.")
     }
-    display?.supportedModes?.distinctBy { Triple(it.physicalWidth, it.physicalHeight, it.refreshRate) }?.forEach {
-        appendLine("${it.physicalWidth} × ${it.physicalHeight} · ${it.refreshRate} Hz")
+    display?.supportedModes?.distinctBy { Triple(it.physicalWidth, it.physicalHeight, kotlin.math.round(it.refreshRate)) }?.forEach {
+        appendLine("${it.physicalWidth} × ${it.physicalHeight} · ${kotlin.math.round(it.refreshRate).toInt()} Hz")
     }
     if (Build.VERSION.SDK_INT >= 24) {
         val hdr = display?.hdrCapabilities?.supportedHdrTypes?.map {
@@ -117,7 +88,7 @@ private fun device(context: Context) = buildString {
     }
 }
 
-private suspend fun health(context: Context, record: Installed, repo: Repository?): String {
+private suspend fun health(context: Context, record: Installed, repo: Repository?, vpn: Boolean): String {
     val start = now()
     var step = "Stored manifest"
     return try {
@@ -137,7 +108,7 @@ private suspend fun health(context: Context, record: Installed, repo: Repository
         }
         delay(600)
         val t = now()
-        request(local.entries.first().stream) { if (it.source().exhausted()) throw IOException() }
+        request(local.entries.first().stream, if (vpn) boundClient(safeClient,context,false,true) else safeClient) { if (it.source().exhausted()) throw IOException() }
         "${local.name} · v${local.version} (repository v${pack.version}) · API 1 compatible · signatures valid\n" +
             "$change · ${if (record.enabled) "Enabled" else "Disabled"}\n${local.entries.size} entries · repository ${repoTime} ms · first media byte ${now() - t} ms"
     } catch (e: CancellationException) { throw e }
@@ -149,7 +120,7 @@ fun Diagnostics(store: Store) {
     val context = LocalContext.current
     val records by store.installed.collectAsStateWithLifecycle(initialValue = emptyList())
     val repos by store.repositories.collectAsStateWithLifecycle(initialValue = emptyList())
-    var seconds by remember { mutableIntStateOf(5) }
+    val prefs by store.options.collectAsStateWithLifecycle(initialValue=androidx.datastore.preferences.core.emptyPreferences())
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<Job?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -169,17 +140,16 @@ fun Diagnostics(store: Store) {
         buildList {
             for (r in list) {
                 if (isNotEmpty()) delay(750)
-                add(health(context, r, repos.find { it.url == r.origin }))
+                add(health(context, r, repos.find { it.url == r.origin },prefs[vpnOnly]==true))
             }
         }.joinToString("\n\n")
     }
     Heading("Diagnostics")
-    Text("Cloudflare download test · up to 64 MiB plus overhead. Latency includes sending and completing one empty HTTPS GET, including connection setup when needed. Uses the active network.")
-    if (busy) Action("Cancel check", true) { job?.cancel() }
-    else {
-        Action("Duration · $seconds s") { seconds = when (seconds) { 5 -> 10; 10 -> 15; else -> 5 } }
-        Action("Start download test", true) { runTest { transport(context) + "\n" + speed(seconds) } }
-        Action("Device specs & recommendations") { runTest { withContext(Dispatchers.Default) { device(context) } } }
+    DiagnosticCard("Network") { NetworkCard() }
+    DiagnosticCard("Device capabilities") { DeviceCard(prefs,store) }
+    DiagnosticCard("Extension health") {
+        if (busy) Action("Cancel check", true) { job?.cancel() }
+        else {
         Text("Extension health · checks include disabled installations and contact each first media host.")
         if (records.isEmpty()) Text("No extensions installed.", color = quiet)
         else {
@@ -188,6 +158,7 @@ fun Diagnostics(store: Store) {
         }
     }
     if (result.isNotBlank()) Text(result, Modifier.padding(8.dp))
+    }
 }
 
 fun bufferSuggestion(mib: Long, constrained: Boolean) = when {

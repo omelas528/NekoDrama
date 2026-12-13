@@ -12,8 +12,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
-import androidx.tv.material3.Button as TVButton
-import androidx.tv.material3.ButtonDefaults as TVDefaults
 
 val themeNames = listOf("Mocha", "AMOLED black", "Macchiato", "Frappé", "Latte")
 val themeKey = androidx.datastore.preferences.core.intPreferencesKey("appearance")
@@ -44,22 +42,6 @@ val LocalTV = compositionLocalOf { false }
 @Composable
 fun Action(text: String, modifier: Modifier = Modifier, click: () -> Unit) =
     Action(text, false, modifier, click)
-
-@Composable
-fun Action(text: String, selected: Boolean, modifier: Modifier = Modifier, click: () -> Unit) {
-    if (LocalTV.current) {
-        TVButton(onClick = click, modifier = modifier, colors = TVDefaults.colors(
-            containerColor = if (selected) pink else panel,
-            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else ink,
-            focusedContainerColor = ink, focusedContentColor = base
-        )) { Text(text, color = androidx.tv.material3.LocalContentColor.current) }
-    } else {
-        Button(onClick = click, modifier = modifier.heightIn(min = 48.dp).padding(vertical = 4.dp),
-            shape = RoundedCornerShape(13.dp), colors = ButtonDefaults.buttonColors(
-            containerColor = if (selected) pink else panel, contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else ink
-        ), contentPadding = PaddingValues(horizontal = 13.dp, vertical = 6.dp)) { Text(text) }
-    }
-}
 
 @Composable
 fun Heading(value: String) {

@@ -56,7 +56,6 @@ private val Context.preferences by preferencesDataStore("settings")
 val showSamples = booleanPreferencesKey("samples")
 val autoResume = booleanPreferencesKey("resume")
 val captions = booleanPreferencesKey("captions")
-val tvMode = booleanPreferencesKey("tv")
 val seekSeconds = intPreferencesKey("seek_seconds")
 val textScale = intPreferencesKey("subtitle_scale")
 val captionBox = booleanPreferencesKey("subtitle_box")
@@ -106,6 +105,8 @@ class Store(app: Application) : AndroidViewModel(app) {
     fun filter(value: Filters) {
         viewModelScope.launch { settings.edit { it[filterKey] = value.encode() } }
     }
+    fun apply(choices:List<Advice>) { viewModelScope.launch { settings.edit { applyAdvice(it,choices) } } }
+    fun restore() { viewModelScope.launch { settings.edit { restoreAdvice(it) } } }
     fun number(key: Preferences.Key<Int>, value: Int) {
         viewModelScope.launch { settings.edit { it[key] = value } }
     }

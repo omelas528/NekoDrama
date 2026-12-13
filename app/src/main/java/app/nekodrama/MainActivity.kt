@@ -48,8 +48,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val tabs = listOf("Home","Search","Library","Profile")
-private val icons = listOf(Icons.Default.Home, Icons.Default.Search, Icons.Default.Favorite, Icons.Default.Person)
+internal val tabs = listOf("Home","Search","Library","Profile")
+internal val icons = listOf(Icons.Default.Home, Icons.Default.Search, Icons.Default.Favorite, Icons.Default.Person)
 
 @Composable
 private fun App(store: Store) {
@@ -64,7 +64,7 @@ private fun App(store: Store) {
     val savedShows = remember(watches) { watches.mapNotNull { runCatching { Drama(JSONObject(it.json)) }.getOrNull() } }
     var drama by remember { mutableStateOf<Drama?>(null) }
     val chooseShow: (Drama) -> Unit = { drama = it }
-    val tv = BuildConfig.FLAVOR == "tv"
+    val tv = deviceTV
     val samples = prefs[showSamples] ?: true
     val resume = prefs[autoResume] ?: true
     val subs = prefs[captions] ?: true
@@ -279,46 +279,11 @@ private fun App(store: Store) {
             }
         }
         val tab = when (page) { 6 -> 2; 4,5 -> 3; else -> page }
-        if (tv) TVLayout(tab, ::navigate, content) else PhoneLayout(tab, ::navigate, prefs, content)
+        DeviceLayout(tab, ::navigate, prefs, content)
     }
 }
 
 
-
-@Composable
-private fun TVLayout(page: Int, navigate: (Int) -> Unit, content: @Composable () -> Unit) {
-    val initial = remember { FocusRequester() }
-    Row(Modifier.safeDrawingPadding().padding(22.dp)) {
-        Column(Modifier.width(156.dp).background(panel, RoundedCornerShape(22.dp)).verticalScroll(rememberScrollState()).padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Spacer(Modifier.height(26.dp))
-            tabs.forEachIndexed { index, name ->
-                Action(name, page == index, Modifier.fillMaxWidth()
-                    .then(if (index == page.coerceIn(0,3)) Modifier.focusRequester(initial) else Modifier)) { navigate(index) }
-            }
-        }
-        Box(Modifier.weight(1f)) { content() }
-    }
-    LaunchedEffect(Unit) { initial.requestFocus() }
-}
-
-@Composable
-private fun PhoneLayout(page: Int, navigate: (Int) -> Unit, prefs: androidx.datastore.preferences.core.Preferences, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-        Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp)) { content() }
-        Row(Modifier.fillMaxWidth().background(panel).padding(vertical = 5.dp)) {
-            tabs.forEachIndexed { index, name ->
-                val tint by animateColorAsState(if (page == index) pink else quiet, tween(160), label = "tab")
-                Column(Modifier.weight(1f).selectable(page == index, role = Role.Tab) { navigate(index) }
-                    .heightIn(min = 56.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center) {
-                    if (index == 3) Avatar(prefs, Modifier.size(23.dp)) else Icon(icons[index], null, Modifier.size(22.dp), tint = tint)
-                    Text(name, fontSize = 11.sp, maxLines = 1, color = tint, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
-}
 
 @Composable
 fun Shelf(label: String, items: List<Title>, open: (Title) -> Unit) {

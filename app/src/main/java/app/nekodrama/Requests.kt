@@ -26,7 +26,7 @@ fun publicUrl(raw: String): HttpUrl {
     return url
 }
 
-private val safeClient = OkHttpClient.Builder()
+internal val safeClient = OkHttpClient.Builder()
     .dns(object : Dns {
         override fun lookup(hostname: String): List<InetAddress> =
             Dns.SYSTEM.lookup(hostname).also {
@@ -48,10 +48,10 @@ fun mediaClient(hosts: Set<String>) = safeClient.newBuilder()
 
 class Status(val code: Int) : IOException()
 
-suspend fun <T> request(url: String, read: (ResponseBody) -> T): T {
-    val req = Request.Builder().url(publicUrl(url)).header("User-Agent", "NekoDrama/0.5.0 (Android)").build()
+suspend fun <T> request(url: String, client: OkHttpClient = safeClient, read: (ResponseBody) -> T): T {
+    val req = Request.Builder().url(publicUrl(url)).header("User-Agent", "NekoDrama/0.6.0 (Android)").build()
     return suspendCancellableCoroutine { task ->
-        val call = safeClient.newCall(req)
+        val call = client.newCall(req)
         task.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) = task.resumeWithException(e)

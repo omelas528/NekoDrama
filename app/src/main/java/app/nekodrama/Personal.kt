@@ -102,8 +102,12 @@ class Downloads(private val context: Context, private val scope: CoroutineScope)
     private suspend fun fetch(url: String, target: File, sub: Boolean, prefs: Preferences) {
         val address = publicUrl(url)
         val client = mediaClient(setOf(address.host))
-        val route = if (prefs[vpnOnly]==true || prefs[gateway]==true)
-            boundClient(client,context,prefs[gateway]==true && prefs[wifiOnly]!=false,true) else client
+        val route = when {
+            prefs[vpnOnly]==true || prefs[gateway]==true ->
+                boundClient(client,context,prefs[onlyUnmetered]==1 || prefs[gateway]==true && prefs[wifiOnly]!=false,true)
+            prefs[onlyUnmetered]==1 -> RouteGuard(context,PathType.Default,true).client(client,true)
+            else -> client
+        }
         val call = route.newCall(Request.Builder().url(address).build())
         val part = File(target.path + ".neko-part")
         try {

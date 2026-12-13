@@ -27,29 +27,15 @@ fun Context.vpnNetwork(unmetered: Boolean): android.net.Network? {
 }
 
 fun boundClient(client: OkHttpClient, context: Context, unmetered: Boolean, restricted: Boolean): OkHttpClient {
-    val vpn = context.vpnNetwork(unmetered)
-    val builder = client.newBuilder().connectionPool(ConnectionPool()).proxy(java.net.Proxy.NO_PROXY)
-        .addInterceptor { chain ->
-            if (vpn == null || vpn != context.vpnNetwork(unmetered)) throw IOException("VPN unavailable")
-            chain.proceed(chain.request())
-        }
-    if (vpn != null) {
-        builder.socketFactory(vpn.socketFactory).dns(object : Dns {
-            override fun lookup(hostname: String): List<InetAddress> {
-                if (vpn != context.vpnNetwork(unmetered)) throw UnknownHostException()
-                return vpn.getAllByName(hostname).toList().also {
-                    if (restricted && !it.all(::publicAddress)) throw UnknownHostException()
-                }
-            }
-        })
-    }
-    return builder.build()
+    return RouteGuard(context,PathType.VPN,unmetered).client(client,restricted)
 }
 
 @Composable
 fun RoutingOptions(prefs: Preferences, store: Store) {
     val context = LocalContext.current
     var status by remember { mutableStateOf("") }
+    VpnStatus()
+    Text("Native torrent networking blocked · full socket protection has not been verified.", color=quiet)
     Option("Require VPN for playback and downloads",prefs[vpnOnly]==true) { store.toggle(vpnOnly,it) }
     Text("Applies to new media sessions. Metadata, images and diagnostics use the system network. For device-wide protection use Android always-on VPN with blocking.",color=quiet)
     Action("Open Android VPN settings") {

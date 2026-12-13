@@ -84,7 +84,7 @@ private fun buildPlayer(activity: Activity, item: Title, metrics: Metrics, resum
     val renderers = DefaultRenderersFactory(activity).setEnableDecoderFallback(true)
         .setMediaCodecSelector { mime, secure, tunnel ->
             MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunnel)
-                .sortedByDescending { it.hardwareAccelerated }
+                .sortedByDescending { prefs[preferHardware]!=0 && it.hardwareAccelerated }
         }
     return ExoPlayer.Builder(activity, renderers)
         .apply {
@@ -98,8 +98,9 @@ private fun buildPlayer(activity: Activity, item: Title, metrics: Metrics, resum
         .setHandleAudioBecomingNoisy(true)
         .build().apply {
             addAnalyticsListener(metrics)
-            if (tv) setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
+            setVideoChangeFrameRateStrategy(if (tv && prefs[matchFrames]!=0) C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
             trackSelectionParameters = trackSelectionParameters.buildUpon()
+                .apply { prefs[maxQuality]?.takeIf { it>0 }?.let { setMaxVideoSize(Int.MAX_VALUE,it) } }
                 .setPreferredTextLanguage(preferredCaption(subtitles))
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitles).build()
             setMediaItem(media.build(), if (resume) item.position else 0L)
@@ -126,7 +127,7 @@ fun Playback(item: Title, resume: Boolean, subtitles: Boolean, tv: Boolean, pref
     var rate by remember { mutableStateOf<Long?>(null) }
     var interaction by remember { mutableLongStateOf(0) }
     var drag by remember { mutableStateOf<Long?>(null) }
-    var resize by remember { mutableIntStateOf(0) }
+    var resize by remember { mutableIntStateOf(choice(prefs[defaultScale],3)) }
     var feedback by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     val root = remember { FocusRequester() }
@@ -204,7 +205,7 @@ fun Playback(item: Title, resume: Boolean, subtitles: Boolean, tv: Boolean, pref
                 start = now
                 total = bytes
             }
-            if (now - saved >= 5000 && player.isPlaying) { checkpoint(); saved = now }
+            if (now - saved >= 2500 && player.isPlaying) { checkpoint(); saved = now }
         }
     }
     val accessible = LocalAccessibilityManager.current

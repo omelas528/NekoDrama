@@ -75,6 +75,7 @@ fun Settings(prefs: Preferences, tv: Boolean, store: Store, section: String) {
         }
     }
     if (section == "Storage") Group("Storage") {
+        Option("Unmetered downloads only",prefs[onlyUnmetered]==1) { store.number(onlyUnmetered,if(it) 1 else 0) }
         Action("Clear progress", true) { prompt = true }
     }
     when (section) {
@@ -82,7 +83,7 @@ fun Settings(prefs: Preferences, tv: Boolean, store: Store, section: String) {
         "VPN & streaming" -> Group(section) { RoutingOptions(prefs,store) }
         "Integrations","Tracking" -> Integrations(section,store)
         "About" -> {
-            Heading("NekoDrama  ·  0.5.0  ·  ${BuildConfig.FLAVOR}")
+            Heading("NekoDrama  ·  0.6.0  ·  ${BuildConfig.FLAVOR}")
             Credit()
             Text("This product uses the TMDB API but is not endorsed or certified by TMDB.")
             Text("Catppuccin · MIT license")

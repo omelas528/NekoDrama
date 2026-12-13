@@ -10,8 +10,8 @@ android {
         applicationId 'app.nekodrama'
         minSdk 23
         targetSdk 35
-        versionCode 7
-        versionName '0.5.0'
+        versionCode 8
+        versionName '0.6.0'
     }
     flavorDimensions += 'device'
     productFlavors {
@@ -30,10 +30,12 @@ android {
     kotlinOptions { jvmTarget = '17' }
 }
 dependencies {
+    implementation files(rootProject.file(".native06/jlibtorrent-android-2.1.3.3.aar"))
+    testRuntimeOnly files(rootProject.file(".native06/jlibtorrent-linux-x86_64-2.1.3.3.jar"))
     implementation 'androidx.activity:activity-compose:1.9.3'
     implementation 'androidx.compose.material3:material3:1.3.1'
     implementation 'androidx.compose.material:material-icons-core:1.7.5'
-    implementation 'androidx.tv:tv-material:1.0.0'
+    tvImplementation 'androidx.tv:tv-material:1.0.0'
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.8.7'
     implementation 'androidx.room:room-runtime:2.6.1'
     implementation 'androidx.room:room-ktx:2.6.1'
