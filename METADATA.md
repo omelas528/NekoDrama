@@ -26,3 +26,13 @@ one the normalized title, original title or an alias must match along with the
 premiere year. Matching does not imply rights to distribute a stream. Only add
 trusted publishers that have permission for third-party playback. The included
 open-film example does not provide commercial Asian dramas.
+
+The bundled 21-show snapshot includes status, programme type, rating when
+available and the number of TVmaze episodes returned by /shows/{id}?embed=episodes.
+Counts include listed upcoming episodes. On demand, Discover adds the broadcast
+schedule for the selected countries using /schedule?country=XX&date=YYYY-MM-DD
+and the device calendar date. Countries without listings may return no shows.
+Multiple values within one filter are alternatives. All active filter groups
+must match. Missing data fails an active range test. Playable only checks
+enabled signed catalogues against known titles, original titles and IDs.
+Additional aliases are resolved when opening the full details page.

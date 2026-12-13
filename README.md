@@ -1,4 +1,4 @@
-# NekoDrama 0.2.0
+# NekoDrama 0.3.0
 
 Asian dramas, without the drama.
 
@@ -34,7 +34,7 @@ The earlier Java prototype remains in Git history. Its preferences are not impor
   BL and GL across five regions. Search filters local media and queries TVmaze.
   See [metadata attribution and matching](METADATA.md). Add a series to your
   watchlist independently of whether you have a source for it.
-* Extensions controls the sample provider and direct link entry. Add a title,
+* Settings → Diagnostics contains samples. Extensions handles direct links. Add a title,
   category and an authorized HTTPS URL ending in .mp4, .mkv, .m3u8 or .mpd.
   Optional sidecar captions use .vtt or .srt. Query strings are supported.
   Open a title to play, resume, save or remove it. Library shows saved and in-progress titles.
@@ -109,6 +109,7 @@ display, and never forces HDR. Verify real output with the TV's signal display.
 
 The application ID and existing DataStore keys are unchanged. Room migration
 1 → 2 adds repository, installation and watchlist tables alongside Title.
+Room migration 2 → 3 adds watched and hidden flags, both initially false.
 Per-episode progress uses a unique stream URL. Changing a URL starts a new
 progress entry.
 Use the same debug signing key as the installed APK for an in-place update.
@@ -151,7 +152,21 @@ For device QA, install on a Galaxy S25 Ultra and BuzzTV G-Series, then check
 3. Add an authorized MKV with WebVTT or SRT and check caption switching and error recovery.
 4. Save, relaunch, search and resume. Disable samples, clear progress and remove a direct title.
 
-These physical checks are pending for 0.2.0. Local compilation and unit tests
+These physical checks are pending for 0.3.0. Local compilation and unit tests
 do not verify playback. The public Apple advanced HLS sample listed by the
 Shaka demo includes 3840 × 2160 PQ HEVC variants. Testing samples on a desktop
 does not establish Android decoder support or confirm HDMI output.
+
+## Cinematic Update
+
+Select a Continue watching thumbnail to resume directly, even when automatic
+resume is disabled for detail pages. More offers restart, details, alternate
+sources, mark watched or hide. Hiding keeps your place until you play again.
+Completion offers a matching next episode where a numbered source exists.
+Progress checkpoints run every five seconds while playing and on pause or exit.
+
+Choose Home rows and BL priority under Settings. Discover stores applied
+filters locally. Use the same year for both bounds to select a single year.
+Schedule results are temporary. Select Reset filters to restore the full list.
+The player gear opens quality, speed, audio, aspect ratio and statistics.
+Subtitles stay on the main overlay.

@@ -54,6 +54,7 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 adb install -r apk/app-debug.apk
+python3 ci/migration.py seed
 adb shell am start -W -n app.nekodrama/.MainActivity
 capture() {
   local file="$1" label="$2"
@@ -90,3 +91,4 @@ else:
 PY
 capture discover 'All regions'
 adb shell pidof app.nekodrama
+python3 ci/migration.py verify

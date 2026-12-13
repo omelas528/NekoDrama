@@ -56,3 +56,17 @@ Removing a package keeps progress entries for future reinstalls. Progress is
 keyed by media URL, so preserve stable URLs across releases. Manual health
 checks compare local and remote versions and sample the first media response.
 They cannot prove every episode decodes.
+
+### Episode continuity in 0.3
+
+Keep stream URLs unique and stable across revisions. The URL identifies a
+local resume point. Use the same TVmaze series ID, season and episode across
+alternate sources. Conflicting IDs exclude a match. Without both IDs the app
+requires an equal normalised title and premiere year. The next episode uses
+the next number in the same season before considering episode one of the
+next season. The current provider wins ties. Direct links have no episode
+identity, so the app never guesses a sequel from a filename.
+
+Health checks show version drift and newly requested hosts. Investigate
+changed manifests at the same version and publish a higher signed version
+for updates. The user must review and approve any update in Extensions.
