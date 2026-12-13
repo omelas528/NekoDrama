@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val settings by store.options.collectAsStateWithLifecycle(initialValue = emptyPreferences())
-            MaterialTheme(colorScheme = appearance(settings)) {
+            MaterialTheme(colorScheme = remember(settings) { appearance(settings) }) {
                 Surface(Modifier.fillMaxSize(), color = base, contentColor = ink) {
                     App(store)
                 }
@@ -57,8 +57,10 @@ private fun App(store: Store) {
     val prefs = loaded ?: return
     val rows by store.rows.collectAsStateWithLifecycle(initialValue = emptyList())
     val context = LocalContext.current
-    val seeds = remember {
+    val seeds by produceState<List<Drama>>(emptyList()) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         context.assets.open("discover.json").bufferedReader().use { JSONArray(it.readText()).objects().map(::Drama) }
+        }
     }
     val watches by store.watches.collectAsStateWithLifecycle(initialValue = emptyList())
     val savedShows = remember(watches) { watches.mapNotNull { runCatching { Drama(JSONObject(it.json)) }.getOrNull() } }
@@ -71,8 +73,8 @@ private fun App(store: Store) {
     val providers = if (samples) listOf(Direct, Samples) else listOf(Direct)
     val installed by store.installed.collectAsStateWithLifecycle(initialValue = emptyList())
     val verified by store.verified.collectAsStateWithLifecycle()
-    val active = verified.filter { pack -> installed.any { it.id == pack.id && it.enabled } }
-    val catalog = (providers.flatMap { it.titles(rows) } + active.flatMap { it.titles(rows) }).distinctBy { it.url }
+    val active = remember(verified, installed) { verified.filter { pack -> installed.any { it.id == pack.id && it.enabled } } }
+    val catalog = remember(rows, active, samples) { (providers.flatMap { it.titles(rows) } + active.flatMap { it.titles(rows) }).distinctBy { it.url } }
     var page by rememberSaveable { mutableIntStateOf(0) }
     var section by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
@@ -157,10 +159,39 @@ private fun App(store: Store) {
         }
         return
     }
-    CompositionLocalProvider(LocalTV provides tv) {
+    val homeScroll = rememberLazyListState()
+    CompositionLocalProvider(LocalTV provides tv, LocalReduced provides (prefs[reduced] ?: tv)) {
         val content: @Composable () -> Unit = {
             key(page, selected, adding, drama?.id, section) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                if (page == 0 && detail == null && drama == null && !adding) {
+                    val ordered = remember(seeds, prefs[blFirst]) {
+                        if (prefs[blFirst] == true) seeds.sortedByDescending { it.category == "BL" } else seeds
+                    }
+                    val categories = remember(prefs) { orderedRows(prefs) }
+                    LazyColumn(Modifier.fillMaxSize(), state = homeScroll,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item("brand") {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Image(painterResource(R.drawable.brand), null, Modifier.size(38.dp))
+                                Text("  NekoDrama", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = pink)
+                            }
+                            Text("Asian dramas, without the drama.", color = quiet)
+                        }
+                        if (prefs[homeKey("Spotlight")] != false) item("hero") { Spotlight(ordered.take(5), chooseShow) }
+                        if (prefs[homeKey("Continue watching")] != false) item("history") { history() }
+                        items(categories, key = { it }) { category ->
+                            val limit = (prefs[rowLimit] ?: 20).coerceIn(4, 60)
+                            when (category) {
+                                "Across Asia" -> PosterRow(category, ordered.take(limit), chooseShow)
+                                "Your streams" -> Direct.titles(rows).take(limit).takeIf { it.isNotEmpty() }?.let { Shelf(category, it, open) }
+                                "Extensions" -> active.forEach { pack -> Shelf(pack.name, pack.titles(rows).take(limit), open) }
+                                else -> PosterRow(category, seeds.filter { it.category == category }.take(limit), chooseShow)
+                            }
+                        }
+                        item("footer") { Credit(); Action("＋  Add a stream", true) { adding = true } }
+                    }
+                } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(horizontal = if (tv) 22.dp else 16.dp, vertical = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (page != 5) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -194,23 +225,6 @@ private fun App(store: Store) {
                             if (detail.category in genres && store.downloads.current != detail.url) Action(if (confirm) "Confirm removal" else "Remove stream") {
                                 if (confirm) { store.downloads.remove(detail); store.remove(detail); navigate(page) } else confirm = true
                             }
-                        }
-                        page == 0 -> {
-                            Text("Asian dramas, without the drama.", color = quiet)
-                            val ordered = if (prefs[blFirst] == true) seeds.sortedByDescending { it.category == "BL" } else seeds
-                            if (prefs[homeKey("Spotlight")] != false) Spotlight(ordered.take(5), chooseShow)
-                            if (prefs[homeKey("Continue watching")] != false) history()
-                            val categories = if (prefs[blFirst] == true) homeRows.sortedByDescending { it == "BL" } else homeRows
-                            categories.filter { prefs[homeKey(it)] != false }.forEach { category ->
-                                when (category) {
-                                    "Across Asia" -> PosterRow(category, ordered, chooseShow)
-                                    "Your streams" -> Direct.titles(rows).takeIf { it.isNotEmpty() }?.let { Shelf(category, it, open) }
-                                    "Extensions" -> active.forEach { pack -> Shelf(pack.name, pack.titles(rows), open) }
-                                    else -> PosterRow(category, seeds.filter { it.category == category }, chooseShow)
-                                }
-                            }
-                            Credit()
-                            Action("＋  Add a stream", true) { adding = true }
                         }
                         page == 1 -> {
                             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(),

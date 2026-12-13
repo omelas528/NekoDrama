@@ -32,8 +32,8 @@ import androidx.compose.ui.unit.*
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-import androidx.tv.material3.Button as TVButton
-import androidx.tv.material3.ButtonDefaults as TVDefaults
+
+
 
 const val deviceTV = true
 @Composable
@@ -56,9 +56,16 @@ fun DeviceLayout(page: Int, navigate: (Int) -> Unit, prefs: androidx.datastore.p
 @Composable
 fun Action(text: String, selected: Boolean, modifier: Modifier = Modifier, click: () -> Unit) {
 
-        TVButton(onClick = click, modifier = modifier, colors = TVDefaults.colors(
-            containerColor = if (selected) pink else panel,
-            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else ink,
-            focusedContainerColor = ink, focusedContentColor = base
-        )) { Text(text, color = androidx.tv.material3.LocalContentColor.current) }
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(12.dp)
+    val fill = if (focused) ink else if (selected) pink else panel
+    val textColor = if (focused) base else if (selected) MaterialTheme.colorScheme.onPrimary else ink
+    Box(modifier.onFocusChanged { focused = it.isFocused }
+        .background(fill, shape)
+        .border(2.dp, if (focused) pink else Color.Transparent, shape)
+        .clickable(role = Role.Button, onClick = click)
+        .heightIn(min = 44.dp).padding(horizontal = 14.dp, vertical = 9.dp),
+        contentAlignment = Alignment.CenterStart) {
+        Text(text, color = textColor, fontSize = 16.sp, lineHeight = 20.sp)
+    }
 }

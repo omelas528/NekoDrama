@@ -8,7 +8,7 @@ with ZipFile(apk) as z:
     classes = b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
     for shell in ("Tv", "Mobile"):
         assert (("Lapp/nekodrama/"+shell+"ShellKt;").encode() in classes) == (shell.lower() == flavor)
-    if flavor == "mobile":
+    if flavor in ("mobile", "tv"):
         assert b"Landroidx/tv/material3/" not in classes
     for arch in ("arm64-v8a","armeabi-v7a","x86","x86_64"):
         assert "lib/"+arch+"/libjlibtorrent.so" in z.namelist()

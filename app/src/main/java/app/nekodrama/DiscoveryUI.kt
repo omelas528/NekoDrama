@@ -28,9 +28,18 @@ fun Credit(link: String = "https://www.tvmaze.com/") {
 @Composable
 fun Art(show: Drama, hero: Boolean, modifier: Modifier, image: String? = null) {
     Box(modifier.clip(RoundedCornerShape(if (hero) 22.dp else 10.dp))) {
-        FrameArt(show.id, Modifier.fillMaxSize())
+        if (LocalReduced.current) Box(Modifier.fillMaxSize().background(panel))
+        else FrameArt(show.id, Modifier.fillMaxSize())
         val url = image ?: if (hero) show.backdrop ?: show.poster else show.poster
-        if (url != null) AsyncImage(model = url, contentDescription = null,
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val reduced = LocalReduced.current
+        val request = remember(context, url, hero, reduced) {
+            val width = if (hero) (if (reduced) 960 else 1440) else if (reduced) 240 else 384
+            coil.request.ImageRequest.Builder(context).data(url)
+                .size(width, if (hero) width * 9 / 16 else width * 3 / 2)
+                .precision(coil.size.Precision.INEXACT).crossfade(false).build()
+        }
+        if (url != null) AsyncImage(model = request, contentDescription = null,
             contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         if (hero) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
             Color.Transparent, Color(0x1811111b), Color(0x9911111b), Color(0xf511111b)))))
@@ -52,11 +61,9 @@ fun Spotlight(shows: List<Drama>, select: (Drama) -> Unit) {
 @Composable
 fun Feature(show: Drama, click: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().height(if (LocalTV.current) 286.dp else 336.dp)
+    Box(Modifier.fillMaxWidth().height(if (LocalTV.current) 238.dp else 290.dp)
         .onFocusChanged { focused = it.isFocused }.clickable(onClick = click)) {
-        Art(show, true, Modifier.fillMaxSize(), if (LocalTV.current) show.backdrop else show.poster ?: show.backdrop)
-        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(Brush.verticalGradient(
-            listOf(Color.Transparent,Color.Transparent,Color(0xc011111b)))))
+        Art(show, true, Modifier.fillMaxSize(), show.backdrop)
         Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
             Text(show.tags.take(3).joinToString("  •  ").uppercase().ifBlank { "IN THE SPOTLIGHT" }, color = Color(0xfff5c2e7), fontSize = 11.sp, letterSpacing = 2.sp)
             Text(show.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 27.sp, lineHeight = 32.sp)

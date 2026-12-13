@@ -83,7 +83,7 @@ fun Settings(prefs: Preferences, tv: Boolean, store: Store, section: String) {
         "VPN & streaming" -> Group(section) { RoutingOptions(prefs,store) }
         "Integrations","Tracking" -> Integrations(section,store)
         "About" -> {
-            Heading("NekoDrama  ·  0.6.0  ·  ${BuildConfig.FLAVOR}")
+            Heading("NekoDrama  ·  0.7.0  ·  ${BuildConfig.FLAVOR}")
             Credit()
             Text("This product uses the TMDB API but is not endorsed or certified by TMDB.")
             Text("Catppuccin · MIT license")

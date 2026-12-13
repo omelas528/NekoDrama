@@ -106,3 +106,12 @@ fun ContinueWatching(catalog: List<Title>, active: List<Pack>, shows: List<Drama
 fun preferredSource(items: List<Title>): Title? =
     items.filter { it.position > 0 && !it.watched }.maxByOrNull { it.updated }
         ?: items.firstOrNull { !it.watched } ?: items.firstOrNull()
+
+val reduced = booleanPreferencesKey("reduced_effects")
+val LocalReduced = compositionLocalOf { false }
+val rowLimit = intPreferencesKey("home_count")
+val rowOrder = stringPreferencesKey("home_order")
+fun orderedRows(p: Preferences): List<String> {
+    val order = (p[rowOrder].orEmpty().split("|") + homeRows).distinct().filter { it in homeRows }
+    return order.filter { p[homeKey(it)] != false }.sortedByDescending { p[blFirst] == true && it == "BL" }
+}
