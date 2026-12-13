@@ -1,4 +1,4 @@
-# NekoDrama 0.6.0
+# NekoDrama 0.7.0
 
 Asian dramas, without the drama.
 
@@ -116,9 +116,9 @@ protect its data. Fresh GitHub runners generate their own debug keys.
 
 ## Architecture and privacy
 
-Compose Material 3 and Compose for TV share a Catppuccin Mocha palette.
+Mobile and TV Compose Material 3 shells share a Catppuccin Mocha palette.
 Store exposes Room rows and DataStore preferences as flows. Media3 ExoPlayer
-uses OkHttp for HTTPS media. Playback checkpoints run every five seconds and
+uses OkHttp for HTTPS media. Playback checkpoints run every 2.5 seconds and
 on pause or exit for known durations. Live streams may not support seeking.
 
 The provider interpreter ships with the app. No downloaded executable code,
@@ -161,7 +161,7 @@ Select a Continue watching thumbnail to resume directly, even when automatic
 resume is disabled for detail pages. More offers restart, details, alternate
 sources, mark watched or hide. Hiding keeps your place until you play again.
 Completion offers a matching next episode where a numbered source exists.
-Progress checkpoints run every five seconds while playing and on pause or exit.
+Progress checkpoints run every 2.5 seconds while playing and on pause or exit.
 
 Choose Home rows and BL priority under Settings. Search stores applied
 filters locally. Use the same year for both bounds to select a single year.
@@ -172,8 +172,7 @@ Subtitles stay on the main overlay.
 ## Profile and offline library
 
 The four tabs are Home, Search, Library and Profile. Choose a profile image
-through Android’s document picker or cycle the cat colours. The app retains
-read permission for the selected image. Profile → Settings → Extensions
+through Android’s document picker or cycle the cat colours. New images are stored as bounded JPEGs in private storage. Legacy photos retain their existing permissions. Profile → Settings → Extensions
 manages signed catalogues and direct links. Settings also controls each Home
 row and provides device-specific recommendations in Diagnostics.
 
@@ -181,7 +180,10 @@ Open a personal direct MP4 or MKV title and select Download for offline viewing.
 Confirm permission and keep the app running. The source must serve a direct
 public HTTPS file on port 443 without redirects. Associated SRT/VTT subtitles
 are saved too. Adaptive playlists, protected streams and provider catalogues
-are streaming-only. A single transfer runs at a time. Pause holds the open transfer in memory. Restart after a lost connection or app exit. Completed files live in private, non-backed-up app storage.
+are streaming-only. A single transfer runs at a time. Pause holds the open transfer in memory. After a lost connection or process exit, reopen the title to resume if
+the server supplied a strong ETag and supports matching ranges. A full response
+restarts the download. Discard partial files from the title. Inactive partials
+older than seven days are cleared at startup. Completed files live in private, non-backed-up app storage.
 Library → Downloads plays and removes offline copies. Playback uses the
 local copy automatically until you delete it. Removing the original direct
 stream also deletes its download.
@@ -206,10 +208,12 @@ size, position, colour, background and outline. Embedded captions may differ.
   to add it by external IMDb ID through TVmaze. This product uses the TMDB
   API but is not endorsed or certified by TMDB.
 - [MDBList](https://api.mdblist.com/docs/) uses a personal API key.
-  Verification reads the first page of your show watchlist. Tracking imports
+  Connection testing calls the user endpoint. Tracking imports
   up to 20 shows at a time from /watchlist/items/show and sends valid IMDb
   IDs to the TVmaze lookup endpoint. Existing entries stay intact. Titles
-  without a match are skipped. No local playback history is uploaded.
+  without a match are skipped. Explicitly confirmed actions send watchlist
+  changes, episode watched status or progress to MDBList. Verify TMDB episode
+  numbering before sending. There is no automatic history upload.
 - Credentials are encrypted with Android Keystore AES-GCM, sent only to
   their respective HTTPS services and excluded from backup. Disconnect
   removes a saved credential. Revoke keys with their issuer if necessary.
@@ -239,3 +243,20 @@ Android 6 and 7 retain the non-native features. Device tests are still required.
 The build helper downloads the pinned FrostWire jlibtorrent 2.1.3.3 AAR
 and Linux x86_64 test JNI from GitHub, checking SHA-256 before installation.
 Use Linux x86_64 for the native parser tests. Notices are in app/src/main/assets/licenses.
+
+## Version 0.7.0
+
+In Profile → Settings, save a personal API key before testing the connection.
+Saving uses local encryption and checks the stored value immediately. A failed
+online test does not remove the key. Entering a replacement requires explicit
+saving. Use Disconnect to remove the saved key.
+
+Appearance, Home, Playback and Subtitles have drafts. Use Save changes at the
+bottom of the section, or choose Save when leaving. VPN settings remain immediate.
+Apply filters in Search and create a shelf in Home to reuse them. TV defaults
+to reduced effects and manual hero navigation. Custom subtitle fonts must be
+valid TTF or OTF files up to 4 MiB. Embedded image subtitles cannot be restyled.
+
+Device transfer uses encrypted snapshots and a private code. Read
+[the transfer guide](SYNC-ARCHITECTURE.md) before creating a backup.
+[Performance testing](PERFORMANCE.md) describes the physical-device protocol.
