@@ -34,3 +34,10 @@ Multiple values within one filter are alternatives. All active filter groups
 must match. Missing data fails an active range test. Playable only checks
 enabled signed catalogues against known titles, original titles and IDs.
 Additional aliases are resolved when opening the full details page.
+
+Search also offers an optional TVmaze [show index](https://www.tvmaze.com/api#show-index)
+browser. Each Next or Previous action requests one ID-ordered page or uses
+a cached response. Page numbers start at one in the UI and zero in the API.
+The browser keeps shows with a known supported country and uses the curated
+record when available. Filters apply within a page. An empty region or genre
+selection on a page does not imply the end of the catalogue.

@@ -68,6 +68,12 @@ object Maze {
         return JSONArray(response)
     }
 
+    suspend fun catalogue(page: Int): List<Drama> {
+        require(page >= 0)
+        return get("https://api.tvmaze.com/shows?page=$page").objects()
+            .map(::Drama).filter { it.country in countries }
+    }
+
     suspend fun search(query: String): List<Drama> {
         val url = "https://api.tvmaze.com/search/shows".toHttpUrl().newBuilder()
             .addQueryParameter("q", query.trim().take(150)).build()

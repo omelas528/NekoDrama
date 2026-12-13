@@ -11,6 +11,13 @@ class CinemaTest {
     private val other = Drama(JSONObject("""{"id":9,"name":"Other"}"""))
     private val pool = listOf(other, drama)
 
+    @Test fun mostRecentEpisodeWinsWithoutDroppingOtherSeries() {
+        val pack = Pack("a","One",1,emptySet(),listOf(ep, ep.copy(stream="b", episode=3), ep.copy(stream="c", tvmazeId=8)))
+        val rows = pack.titles(emptyList()).mapIndexed { i, t -> t.copy(position=1000, updated=i.toLong()) }
+        assertEquals(listOf("c","b"), watching(rows, listOf(pack)).map { it.url })
+        assertEquals(3, watching(rows, emptyList()).size)
+    }
+
     @Test fun adaptiveTracksNeverCheckMultipleRows() {
         assertFalse(explicitTrack(true, true))
         assertTrue(explicitTrack(false, true))

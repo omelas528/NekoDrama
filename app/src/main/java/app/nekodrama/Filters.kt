@@ -118,5 +118,50 @@ fun Discover(seeds: List<Drama>, active: List<Pack>, raw: String?, store: Store,
         if (selection.isEmpty()) Text("No matching shows. Reset filters or enable a matching provider.")
         PosterGrid("Discover  ·  ${selection.size}", selection, choose)
         Credit()
+        if (!advanced) CatalogueBrowser(applied, entries, seeds, choose)
     } else SearchMaze(query, seeds, applied, entries, choose)
+}
+
+@Composable
+private fun CatalogueBrowser(filters: Filters, entries: List<Episode>, seeds: List<Drama>, choose: (Drama) -> Unit) {
+    var page by remember { mutableIntStateOf(-1) }
+    var retry by remember { mutableIntStateOf(0) }
+    var results by remember(page, retry) { mutableStateOf<List<Drama>?>(null) }
+    var error by remember(page, retry) { mutableStateOf("") }
+    var end by remember(page, retry) { mutableStateOf(false) }
+    if (page < 0) {
+        Action("Browse TVmaze by page") { page = 0 }
+        return
+    }
+    LaunchedEffect(page, retry) {
+        val requested = page
+        try {
+            val found = withContext(Dispatchers.IO) { Maze.catalogue(requested) }
+            results = found.map { show -> seeds.find { it.id == show.id } ?: show }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            end = e is Status && e.code == 404
+            error = if (end) "End of catalogue." else messageFor(e)
+        }
+    }
+    Heading("TVmaze · page ${page + 1}")
+    Text("Shows from the five supported regions, ordered by TVmaze ID. Some pages have no matches.", color = quiet)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (page > 0) Action("Previous") { page-- }
+        if (results != null) Action("Next") { page++ }
+        Action("Close") { page = -1 }
+    }
+    when {
+        error.isNotEmpty() -> {
+            Text(error)
+            if (!end) Action("Retry") { retry++ }
+        }
+        results == null -> LinearProgressIndicator()
+        else -> {
+            val matches = filters.select(results.orEmpty(), entries)
+            if (matches.isEmpty()) Text("No matches on this page.")
+            else PosterGrid("Shows · ${matches.size}", matches, choose)
+        }
+    }
 }

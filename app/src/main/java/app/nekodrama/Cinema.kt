@@ -40,11 +40,21 @@ fun sourcesFor(item: Title, packs: List<Pack>, catalog: List<Title>, next: Boole
     return options.sortedWith(compareBy({ it.second.season }, { it.first.category != item.category })).map { it.first }
 }
 
+// Group only episodes with a matching series identity. Personal URLs stay independent.
+fun watching(catalog: List<Title>, active: List<Pack>): List<Title> {
+    val seen = mutableListOf<Episode>()
+    return catalog.filter { it.position > 0 && !it.hidden && !it.watched && it.category != SAMPLE }
+        .sortedByDescending { it.updated }
+        .filter { item ->
+            val episode = active.episode(item) ?: return@filter true
+            if (seen.any { it.sameSeries(episode) }) false else seen.add(episode)
+        }
+}
+
 @Composable
 fun ContinueWatching(catalog: List<Title>, active: List<Pack>, shows: List<Drama>, store: Store,
     play: (Title) -> Unit, details: (Title) -> Unit) {
-    val history = catalog.filter { it.position > 0 && !it.hidden && !it.watched && it.category != SAMPLE }
-        .sortedByDescending { it.updated }
+    val history = watching(catalog, active)
     if (history.isEmpty()) return
     var menu by remember { mutableStateOf<Title?>(null) }
     Heading("Continue watching")
