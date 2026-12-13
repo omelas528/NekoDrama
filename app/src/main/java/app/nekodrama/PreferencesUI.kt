@@ -41,6 +41,10 @@ fun Settings(prefs: Preferences, tv: Boolean, store: Store) {
         val index = choice(prefs[key], options.size)
         Action("$label   ·   ${options[index]}", true) { store.number(key, (index + 1) % options.size) }
     }
+    Group("Appearance") {
+        Cycle("Theme", themeKey, themeNames)
+        Option("TV layout", tv) { store.toggle(tvMode, it) }
+    }
     Group("Playback") {
         Cycle("Buffer", bufferMode, bufferNames)
         Option("Resume playback", prefs[autoResume] ?: true) { store.toggle(autoResume, it) }
@@ -61,8 +65,7 @@ fun Settings(prefs: Preferences, tv: Boolean, store: Store) {
             store.number(textScale, captionSizes[(captionSizes.indexOf(size) + 1) % captionSizes.size])
         }
     }
-    Group("Display and storage") {
-        Option("TV layout", tv) { store.toggle(tvMode, it) }
+    Group("Storage") {
         Action("Clear progress", true) { prompt = true }
     }
     Diagnostics(store)

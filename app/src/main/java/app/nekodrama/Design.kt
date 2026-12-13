@@ -15,29 +15,49 @@ import androidx.compose.ui.unit.*
 import androidx.tv.material3.Button as TVButton
 import androidx.tv.material3.ButtonDefaults as TVDefaults
 
-val base = Color(0xff1e1e2e)
-val panel = Color(0xff313244)
-val pink = Color(0xfff5c2e7)
-val lavender = Color(0xffb4befe)
-val ink = Color(0xffcdd6f4)
-val quiet = Color(0xffbac2de)
-val palette = darkColorScheme(primary = pink, onPrimary = base, background = base,
-    surface = base, onSurface = ink, onBackground = ink, secondaryContainer = pink,
-    onSecondaryContainer = base, surfaceVariant = panel, onSurfaceVariant = quiet)
+val themeNames = listOf("Mocha", "AMOLED black", "Macchiato", "Frappé", "Latte")
+val themeKey = androidx.datastore.preferences.core.intPreferencesKey("appearance")
+private val shades = listOf(
+    listOf(0x1e1e2e, 0x313244, 0xf5c2e7, 0xb4befe, 0xcdd6f4, 0xbac2de),
+    listOf(0x000000, 0x181825, 0xf5c2e7, 0xcba6f7, 0xf5f5ff, 0xbac2de),
+    listOf(0x24273a, 0x363a4f, 0xf5bde6, 0xb7bdf8, 0xcad3f5, 0xb8c0e0),
+    listOf(0x303446, 0x414559, 0xf4b8e4, 0xbabbf1, 0xc6d0f5, 0xb5bfe2),
+    listOf(0xeff1f5, 0xe6e9ef, 0x9b236e, 0x5648b7, 0x34364b, 0x55576b)
+)
+private val palettes = shades.mapIndexed { i, colors ->
+    val c = colors.map { Color(it or 0xff000000.toInt()) }
+    (if (i == 4) lightColorScheme() else darkColorScheme()).copy(primary = c[2], onPrimary = c[0],
+        background = c[0], surface = c[0], onSurface = c[4], onBackground = c[4],
+        secondaryContainer = c[2], onSecondaryContainer = c[0], surfaceVariant = c[1],
+        onSurfaceVariant = c[5], secondary = c[3], surfaceContainer = c[1])
+}
+val base: Color @Composable get() = MaterialTheme.colorScheme.background
+val panel: Color @Composable get() = MaterialTheme.colorScheme.surfaceVariant
+val pink: Color @Composable get() = MaterialTheme.colorScheme.primary
+val lavender: Color @Composable get() = MaterialTheme.colorScheme.secondary
+val ink: Color @Composable get() = MaterialTheme.colorScheme.onSurface
+val quiet: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+val palette = palettes.first()
+fun scheme(index: Int?) = palettes[choice(index, palettes.size)]
 val LocalTV = compositionLocalOf { false }
 
 @Composable
-fun Action(text: String, selected: Boolean = false, modifier: Modifier = Modifier, click: () -> Unit) {
+fun Action(text: String, modifier: Modifier = Modifier, click: () -> Unit) =
+    Action(text, false, modifier, click)
+
+@Composable
+fun Action(text: String, selected: Boolean, modifier: Modifier = Modifier, click: () -> Unit) {
     if (LocalTV.current) {
         TVButton(onClick = click, modifier = modifier, colors = TVDefaults.colors(
             containerColor = if (selected) pink else panel,
             contentColor = if (selected) base else ink,
-            focusedContainerColor = Color.White, focusedContentColor = base
+            focusedContainerColor = ink, focusedContentColor = base
         )) { Text(text, color = androidx.tv.material3.LocalContentColor.current) }
     } else {
-        Button(onClick = click, modifier = modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(
+        Button(onClick = click, modifier = modifier.heightIn(min = 48.dp).padding(vertical = 4.dp),
+            shape = RoundedCornerShape(13.dp), colors = ButtonDefaults.buttonColors(
             containerColor = if (selected) pink else panel, contentColor = if (selected) base else ink
-        ), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) { Text(text) }
+        ), contentPadding = PaddingValues(horizontal = 13.dp, vertical = 6.dp)) { Text(text) }
     }
 }
 
@@ -101,19 +121,21 @@ fun Tile(item: Title, hero: Boolean = false, expanded: Boolean = false, click: (
         .clickable(onClick = click).padding(5.dp)) {
         Box {
             FrameArt(item.name.hashCode(), Modifier.fillMaxWidth().height(if (hero) 164.dp else 100.dp))
-            Text(if (item.category == SAMPLE) "SAMPLE" else item.category,
+            Text(if (item.category == SAMPLE) "SAMPLE" else if (item.category.startsWith(SIGNED)) "EXTENSION" else item.category,
                 Modifier.padding(10.dp).background(base.copy(alpha = .86f), RoundedCornerShape(12.dp))
                     .padding(horizontal = 10.dp, vertical = 4.dp), color = pink, fontSize = 11.sp)
         }
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(item.name, maxLines = 2, fontWeight = FontWeight.Bold, lineHeight = if (hero) 30.sp else 22.sp, fontSize = if (hero) 24.sp else 16.sp)
+            Text(item.name, minLines = 2, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, lineHeight = if (hero) 30.sp else 22.sp, fontSize = if (hero) 24.sp else 16.sp)
             val minutes = item.position / 60000
             val seconds = (item.position / 1000 % 60).toString().padStart(2, '0')
             Text(if (item.position > 0) "Resume  ·  $minutes:$seconds" else
                 "▶  " + item.url.substringBefore('?').substringAfterLast('.').uppercase().replace("M3U8", "HLS"),
                 color = pink, fontSize = 13.sp)
             if (item.position > 0 && item.duration > 0) LinearProgressIndicator(
-                progress = { item.position.toFloat() / item.duration }, modifier = Modifier.fillMaxWidth())
+                progress = { (item.position.toFloat() / item.duration).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(4.dp), color = pink, trackColor = base)
+            else Spacer(Modifier.height(4.dp))
         }
     }
 }

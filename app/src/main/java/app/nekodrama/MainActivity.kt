@@ -3,6 +3,13 @@ package app.nekodrama
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Bundle
+import androidx.compose.ui.res.painterResource
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import org.json.JSONArray
 import org.json.JSONObject
 import androidx.compose.ui.platform.LocalContext
@@ -38,7 +45,8 @@ class MainActivity : ComponentActivity() {
         val television = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK ==
             Configuration.UI_MODE_TYPE_TELEVISION || packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
         setContent {
-            MaterialTheme(colorScheme = palette) {
+            val settings by store.options.collectAsStateWithLifecycle(initialValue = emptyPreferences())
+            MaterialTheme(colorScheme = scheme(settings[themeKey])) {
                 Surface(Modifier.fillMaxSize(), color = base, contentColor = ink) {
                     App(store, television)
                 }
@@ -47,7 +55,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val tabs = listOf("Home","Discover","Search","Library","Extensions","Settings")
+private val tabs = listOf("Home","Discover","Search","Library","Extensions")
 private val puzzle = ImageVector.Builder("Extensions", 24.dp, 24.dp, 24f, 24f).apply {
     path(fill = SolidColor(Color.Black)) {
         moveTo(4f, 4f); horizontalLineTo(9f)
@@ -62,7 +70,7 @@ private val puzzle = ImageVector.Builder("Extensions", 24.dp, 24.dp, 24f, 24f).a
     }
 }.build()
 private val icons = listOf(Icons.Default.Home, Icons.Default.Star, Icons.Default.Search,
-    Icons.Default.Favorite, puzzle, Icons.Default.Settings)
+    Icons.Default.Favorite, puzzle)
 
 @Composable
 private fun App(store: Store, television: Boolean) {
@@ -114,7 +122,9 @@ private fun App(store: Store, television: Boolean) {
     playing?.let {
         val title = it
         val hosts = active.find { pack -> title.category == SIGNED + pack.id }?.hosts
-        Playback(title, resume, subs, tv, prefs, hosts, store::save) { playing = null }
+        MaterialTheme(colorScheme = palette) {
+            Playback(title, resume, subs, tv, prefs, hosts, store::save) { playing = null }
+        }
         return
     }
     CompositionLocalProvider(LocalTV provides tv) {
@@ -122,11 +132,17 @@ private fun App(store: Store, television: Boolean) {
             key(page, selected, adding, drama?.id) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(horizontal = if (tv) 30.dp else 18.dp, vertical = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    if (!tv || detail != null || adding) {
-                        Text(if (detail != null || adding) "NekoDrama" else if (page == 0) "NekoDrama" else tabs[page],
-                            fontSize = 27.sp, color = pink, fontWeight = FontWeight.Bold)
-                    } else if (page != 0) Heading(tabs[page])
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Image(painterResource(R.drawable.brand), null, Modifier.size(if (tv) 44.dp else 38.dp))
+                        Text("NekoDrama", Modifier.weight(1f), fontSize = if (tv) 24.sp else 22.sp,
+                            fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp, color = pink)
+                        if (tv) Action("Settings", page == 5) { navigate(5) }
+                        else IconButton(onClick = { navigate(5) }) { Icon(Icons.Default.Settings, "Settings") }
+                    }
+                    if (detail == null && drama == null && !adding && page > 0)
+                        Heading(tabs.getOrNull(page) ?: "Settings")
                     when {
                         drama != null -> DramaPage(drama!!, watches.find { it.id == drama?.id }, store,
                             active, catalog, { drama = null }, { playing = it })
@@ -189,7 +205,7 @@ private fun App(store: Store, television: Boolean) {
                         }
                         page == 2 -> {
                             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(),
-                                label = { Text("Search titles") }, singleLine = true)
+                                placeholder = { Text("Search local titles and TVmaze") }, leadingIcon = { Icon(Icons.Default.Search, null) }, shape = RoundedCornerShape(18.dp), singleLine = true)
                             SearchMaze(query, seeds, chooseShow)
                             val matches = catalog.filterBy(query, null)
                             if (matches.isEmpty()) Text("No local matches.")
@@ -246,7 +262,7 @@ private fun TVLayout(page: Int, navigate: (Int) -> Unit, content: @Composable ()
     Row(Modifier.safeDrawingPadding().padding(22.dp)) {
         Column(Modifier.width(170.dp).verticalScroll(rememberScrollState()).padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("NekoDrama", fontSize = 23.sp, color = pink, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(26.dp))
             tabs.forEachIndexed { index, name ->
                 Action(name, page == index, Modifier.fillMaxWidth()
                     .then(if (index == 0) Modifier.focusRequester(initial) else Modifier)) { navigate(index) }
@@ -261,10 +277,15 @@ private fun TVLayout(page: Int, navigate: (Int) -> Unit, content: @Composable ()
 private fun PhoneLayout(page: Int, navigate: (Int) -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp)) { content() }
-        NavigationBar(containerColor = Color(0xff181825), windowInsets = WindowInsets(0)) {
+        Row(Modifier.fillMaxWidth().background(panel).padding(vertical = 5.dp)) {
             tabs.forEachIndexed { index, name ->
-                NavigationBarItem(page == index, { navigate(index) }, { Icon(icons[index], name) },
-                    label = { Text(if (index == 4) "Add-ons" else name, fontSize = 12.sp, maxLines = 1) }, alwaysShowLabel = false)
+                val tint by animateColorAsState(if (page == index) pink else quiet, tween(160), label = "tab")
+                Column(Modifier.weight(1f).selectable(page == index, role = Role.Tab) { navigate(index) }
+                    .heightIn(min = 56.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center) {
+                    Icon(icons[index], null, Modifier.size(22.dp), tint = tint)
+                    Text(name, fontSize = 11.sp, maxLines = 1, color = tint, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }
