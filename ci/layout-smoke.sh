@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p layout
+sudo apt-get update -qq
+sudo apt-get install -y --no-install-recommends acl libpulse0 libx11-6 libnss3 libxcomposite1 libxcursor1 libxi6 libxtst6 libxrandr2 libxkbcommon0 libxkbcommon-x11-0 libgl1 libegl1 libasound2t64
 tools="$ANDROID_HOME/cmdline-tools/latest/bin"
 export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$tools:$PATH"
 timeout 240 sdkmanager "platform-tools" "emulator" "$IMAGE" </dev/null
 echo no | avdmanager create avd -n neko -k "$IMAGE" --force
 # This job runs on a disposable GitHub-hosted Ubuntu VM.
 if [[ ! -w /dev/kvm ]]; then
-  if ! command -v setfacl >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y acl; fi
   sudo setfacl -m "u:$USER:rw" /dev/kvm
 fi
 adb start-server
